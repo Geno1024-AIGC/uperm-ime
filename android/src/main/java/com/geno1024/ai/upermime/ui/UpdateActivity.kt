@@ -37,7 +37,9 @@ class UpdateActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(24))
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        val scroll = ScrollView(this).apply { addView(root) }
+        setContentView(scroll)
+        scroll.applySystemBarInsets()
 
         statusText = TextView(this).apply {
             textSize = 17f

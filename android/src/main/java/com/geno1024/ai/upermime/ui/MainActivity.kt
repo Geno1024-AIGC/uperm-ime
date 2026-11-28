@@ -55,6 +55,7 @@ class MainActivity : Activity() {
             },
         )
         setContentView(root)
+        root.applySystemBarInsets()
     }
 
     private fun textBlock(text: String) = TextView(this).apply {
