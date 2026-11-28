@@ -50,15 +50,18 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
     private val rawText = TextView(context)
     private val wheel = CodePointWheelView(context)
-    /** One shared slot: an error, the metadata line, or nothing at all. */
-    private val detailText = TextView(context)
+
+    /** Three fixed, left-aligned rows: block, name and Unicode age. */
+    private val detailValues = Array(3) { TextView(context) }
+    private lateinit var detailBox: LinearLayout
 
     /** Nav-bar height delivered by insets; included in the total keyboard height. */
     private var navBarBottom = 0
 
-    /** The detail row adds its own height so the keys never get squeezed. */
+    /** The detail rows add their own height so the keys never get squeezed. */
     private var detailVisible = false
     private val detailRowDp = if (compact) 14 else 16
+    private val detailLineCount = detailValues.size
 
     init {
         orientation = LinearLayout.VERTICAL
@@ -138,20 +141,24 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
         wheel.codePoint = state.codePoint
 
-        // One detail slot, never two stacked rows: an error, the metadata line,
-        // or nothing. Its height is added to the keyboard so the keys keep the
-        // same size and the last row stays above the IME navigation bar.
+        // Three fixed rows keep labels at the same x position while typing, so
+        // the text never jitters. Their combined height is added to the keyboard
+        // so the keys stay the same size and the last row clears the IME bar.
         val error = state.error.takeIf { !state.isEmpty }
         val codePoint = state.codePoint
         when {
             error != null -> setDetail(
-                when (error) {
-                    UnicodeParseError.INVALID_HEX -> getString(R.string.ime_error_invalid_hex)
-                    UnicodeParseError.TOO_MANY_DIGITS -> getString(R.string.ime_error_too_many_digits)
-                    UnicodeParseError.OUT_OF_RANGE -> getString(R.string.ime_error_out_of_range)
-                    UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
-                    UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
-                },
+                listOf(
+                    when (error) {
+                        UnicodeParseError.INVALID_HEX -> getString(R.string.ime_error_invalid_hex)
+                        UnicodeParseError.TOO_MANY_DIGITS -> getString(R.string.ime_error_too_many_digits)
+                        UnicodeParseError.OUT_OF_RANGE -> getString(R.string.ime_error_out_of_range)
+                        UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
+                        UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
+                    },
+                    null,
+                    null,
+                ),
                 R.color.ime_error,
             )
 
@@ -161,27 +168,26 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                     .getOrNull()
                     ?.takeIf(String::isNotBlank)
                 setDetail(
-                    buildList {
-                        metadata.block?.let(::add)
-                        metadata.name?.let(::add)
-                        age?.let { add("Unicode $it") }
-                    }.joinToString(" · "),
+                    listOf(metadata.block, metadata.name, age?.let { "Unicode $it" }),
                     R.color.ime_info,
                 )
             }
 
-            else -> setDetail(null, R.color.ime_info)
+            else -> setDetail(emptyList(), R.color.ime_info)
         }
     }
 
-    private fun setDetail(text: String?, colorRes: Int) {
-        detailText.visibility = if (text == null) View.GONE else View.VISIBLE
-        if (text != null) {
-            detailText.text = text
-            detailText.setTextColor(context.getColor(colorRes))
+    private fun setDetail(values: List<String?>, colorRes: Int) {
+        detailValues.forEachIndexed { index, view ->
+            val value = values.getOrNull(index)
+            view.text = value.orEmpty()
+            view.setTextColor(
+                context.getColor(if (value == null) R.color.ime_info else colorRes),
+            )
         }
-        if ((text != null) != detailVisible) {
-            detailVisible = text != null
+        detailBox.visibility = if (values.isEmpty()) View.GONE else View.VISIBLE
+        if (values.isNotEmpty() != detailVisible) {
+            detailVisible = values.isNotEmpty()
             layoutParams?.height = keyboardHeightPx()
             requestLayout()
         }
@@ -199,10 +205,10 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         } else {
             (screenDp * 0.38f).toInt().coerceIn(240, 320)
         }
-        return dp(desiredDp + if (detailVisible) detailRowDp else 0) + navBarBottom
+        return dp(desiredDp + if (detailVisible) detailRowDp * detailLineCount else 0) + navBarBottom
     }
 
-    /** Monospace digits, draggable wheel, and a metadata line; no static hint. */
+    /** Monospace digits, draggable wheel, and three metadata rows; no hint. */
     private fun preview(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LayoutParams(
@@ -227,16 +233,50 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
         addView(wheel)
 
-        detailText.apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 11f)
-            setTextColor(context.getColor(R.color.ime_info))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(2), 0, 0)
-            visibility = View.GONE
+        detailBox = buildDetailBox()
+        addView(detailBox)
+    }
+
+    private fun buildDetailBox(): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        visibility = View.GONE
+        arrayOf("Block", "Name", "Unicode").forEachIndexed { index, label ->
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(detailRowDp))
+                    addView(
+                        TextView(context).apply {
+                            text = label
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 9f else 10f)
+                            setTextColor(context.getColor(R.color.ime_info))
+                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(
+                                dp(44),
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                        },
+                    )
+                    addView(
+                        detailValues[index].apply {
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 11f)
+                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            layoutParams = LinearLayout.LayoutParams(
+                                0,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                1f,
+                            )
+                        },
+                    )
+                },
+            )
         }
-        addView(detailText)
     }
 
     private fun keyArea(): ScrollView = ScrollView(context).apply {
