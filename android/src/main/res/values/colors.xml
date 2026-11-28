@@ -4,6 +4,7 @@
     <color name="ime_preview">#FFE8EAED</color>
     <color name="ime_character">#FFFFFFFF</color>
     <color name="ime_error">#FFFFB4B4</color>
+    <color name="ime_info">#FF9AA0A6</color>
     <color name="ime_key_text">#FFE8EAED</color>
     <color name="ime_key_bg">#FF303134</color>
     <color name="ime_key_pressed">#FF5F6368</color>

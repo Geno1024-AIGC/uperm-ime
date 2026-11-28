@@ -3,6 +3,7 @@ package com.geno1024.ai.upermime.ui
 import android.content.Context
 import android.graphics.Insets
 import android.graphics.Typeface
+import android.icu.lang.UCharacter
 import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
@@ -16,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.core.UnicodeInputState
+import com.geno1024.ai.upermime.core.UnicodeMetadata
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import kotlin.math.roundToInt
 
@@ -48,6 +50,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
     private val rawText = TextView(context)
     private val wheel = CodePointWheelView(context)
+    private val infoText = TextView(context)
     private val errorText = TextView(context)
 
     /** Nav-bar height delivered by insets; included in the total keyboard height. */
@@ -131,8 +134,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
         wheel.codePoint = state.codePoint
 
-        // The hint sentence is gone; only a real parse problem is shown, and
-        // never while the buffer is empty (that is the normal resting state).
+        // No static hint: resting state stays clean, parse errors get the red
+        // line, and a valid code point shows its block, name and Unicode age.
         val error = state.error.takeIf { !state.isEmpty }
         errorText.visibility = if (error == null) View.GONE else View.VISIBLE
         errorText.text = when (error) {
@@ -142,6 +145,20 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
             UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
             UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
             null -> ""
+        }
+
+        val codePoint = state.codePoint
+        infoText.visibility = if (error == null && codePoint != null) View.VISIBLE else View.GONE
+        if (error == null && codePoint != null) {
+            val metadata = UnicodeMetadata.of(codePoint)
+            val age = runCatching { UCharacter.getAge(codePoint)?.toString() }
+                .getOrNull()
+                ?.takeIf(String::isNotBlank)
+            infoText.text = buildList {
+                metadata.block?.let(::add)
+                metadata.name?.let(::add)
+                age?.let { add("Unicode $it") }
+            }.joinToString(" · ")
         }
     }
 
@@ -160,7 +177,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         return dp(desiredDp) + navBarBottom
     }
 
-    /** Monospace digits above a draggable wheel; no static hint sentence. */
+    /** Monospace digits, draggable wheel, and a metadata line; no static hint. */
     private fun preview(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LayoutParams(
@@ -184,6 +201,16 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
             dp(if (compact) 52 else 72),
         )
         addView(wheel)
+
+        infoText.apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 11f)
+            setTextColor(context.getColor(R.color.ime_info))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+        addView(infoText)
 
         errorText.apply {
             gravity = Gravity.CENTER
