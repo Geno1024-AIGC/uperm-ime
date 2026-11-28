@@ -1,0 +1,43 @@
+# uPerm IME
+
+一个“输入 Unicode 码点，输出对应字符”的输入法。第一版只做 Android IME；Unicode 的解析与缓冲逻辑放在纯 Kotlin 的 `:core`，Windows 侧按平台目录预留，后续接入 TSF 时不需要重做输入语义。
+
+## 用法
+
+1. 安装 APK，打开应用，点「启用输入法」，在系统设置里打开 **Unicode 码点输入法**。
+2. 在任意输入框切换到该输入法。
+3. 用屏幕键盘输入十六进制码点，例如 `1F600`、`4E2D`、`U+4E2D`、`0x4E2D` 或 `\u4E2D`；字符预览出现后按「上屏」（等效空格）或直接点按预览字符。
+4. 缓冲区为空时，空格键照常输入空格；`⌫` 在缓冲区为空时删除上一个字符。硬件键盘在缓冲区非空时也可以继续输入十六进制数字：`0-9 A-F`，退格、空格、回车、`Esc`（清空）。
+
+码点范围 `0..10FFFF`，代理项 `D800..DFFF` 不接受（它们不是独立字符）。码点超过 6 位十六进制后屏幕键盘停止接收；解析层最多接受 8 位（允许前导零）。无效输入有明确的错误提示，不会静默上屏。
+
+## 模块
+
+| 路径 | 职责 |
+|---|---|
+| `core/` | 纯 Kotlin JVM：码点解析、输入缓冲、状态模型。无 Android / Windows API，JUnit 测试覆盖。 |
+| `android/` | Android IME（`InputMethodService`）、屏幕键盘、启用向导 Activity。依赖 `:core`。 |
+| `windows/` | 预留的 Windows TSF 目录，含 C ABI 契约头文件与接入说明；当前无构建产物。 |
+| `buildSrc/` | 按 org 规范从 Git + build-count 服务派生五段版本号。 |
+
+跨平台的输入契约见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。Windows 侧不会直接使用 JVM 字节码：它复用的是同一套 notation、错误分类与状态机语义，可移植到 C++/Kotlin-Native，也可通过进程边界调用同一个 core。
+
+## 构建
+
+```bash
+./gradlew :core:test          # 解析逻辑，无需 Android SDK
+./gradlew :android:testDebugUnitTest
+./gradlew :android:assembleDebug
+```
+
+`BUILD_COUNT_URL` / `BUILD_COUNT_TOKEN` 与 keystore 配置来自环境变量或 git-ignored 的 `local.properties`；打包任务（含失败的打包）会向 org 的 build-count 服务上报，`test` / `lint` 等只读任务不会。版本号严格为 `<major>.<minor>.<env>.<pack>.<sha8>`，`versionCode = env`（提交数），见 org 的 `RULES/VERSION.md`。
+
+Release 使用 org 共享 keystore，见 `RULES/KEYSTORE.md`；本地没有配置 secret 时只能出 debug 包。CI 见 `.github/workflows/build.yml`。
+
+第一版没有应用内更新器；后续若加，按 org 规范选通道 A（GitHub Releases + 五段版本号，只比 `env`），不要新建元数据源。
+
+## 已知限制
+
+- 屏幕键盘是程序化 View，不含皮肤/主题设置、剪贴板读码点、字符名称检索或常用字符表。
+- 硬件键盘只有在缓冲区非空时才接管按键，避免抢走普通输入。
+- 控制字符（如 `000A`）可以解析，但是否可见取决于目标应用。
