@@ -1,10 +1,32 @@
 package com.geno1024.ai.upermime.ui
 
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sign
+
+/** Friction coefficient in 1/s: velocity decays as v(t) = v0 * exp(-k*t). */
+internal const val FLING_FRICTION = 5.5f
 
 /**
- * Turns the tail of a drag into extra wheel steps. Works in characters rather
+ * A release velocity in wheel steps per second (negative scrolls towards higher
+ * code points) and the time needed to slow down under velocity-proportional
+ * friction. This mirrors Android's `FlingAnimation` model without depending on
+ * the platform, so it stays unit testable and reusable by a future Windows port.
+ */
+internal data class Fling(
+    val velocity: Float,
+    val durationMs: Long,
+) {
+    /** Signed steps travelled after [elapsedMs], monotonically decelerating. */
+    fun offsetAt(elapsedMs: Long): Float {
+        val t = elapsedMs.coerceIn(0L, durationMs).toFloat() / 1000f
+        return velocity / FLING_FRICTION * (1f - exp(-FLING_FRICTION * t))
+    }
+}
+
+/**
+ * Turns the tail of a drag into an inertial fling. Works in characters rather
  * than pixels so the result is independent of screen density and touch-event
  * timing noise. A gentle swipe produces zero or one step; only a genuinely
  * fast flick rolls far.
@@ -13,31 +35,30 @@ internal object FlingCalculator {
     /** Shorter spans make dx/dt explode when two events land 1-2 ms apart. */
     const val MIN_SAMPLE_SPAN_MS = 60L
 
-    private const val MIN_STEP_RATE = 8f // characters per second
-    private const val PROJECTION_SECONDS = 0.15f
-    private const val MAX_STEPS = 10
-    private const val MAX_RECENT_MULTIPLIER = 2f
+    const val MIN_STEP_RATE = 8f // characters per second
+    const val MAX_STEP_RATE = 55f // clamp release speed, like ViewConfiguration
+    const val MIN_END_RATE = 2.5f // stop once the fling is this slow
+    const val MAX_DURATION_MS = 500L
+    const val MAX_RECENT_MULTIPLIER = 2f // no more than twice the finger's travel
 
     /**
      * [dx] is the horizontal travel over [dtMs], in the same pixel units as
-     * [itemWidth]. Returns the extra offset steps: negative for a left flick,
-     * which scrolls towards higher code points.
+     * [itemWidth]. Returns null when the release is too slow to fling.
      */
-    fun steps(dx: Float, dtMs: Long, itemWidth: Float): Int {
-        if (dtMs < MIN_SAMPLE_SPAN_MS || itemWidth <= 0f) return 0
+    fun fling(dx: Float, dtMs: Long, itemWidth: Float): Fling? {
+        if (dtMs < MIN_SAMPLE_SPAN_MS || itemWidth <= 0f || dx == 0f) return null
         val recentSteps = abs(dx) / itemWidth
         val rate = recentSteps / (dtMs / 1000f)
-        if (rate < MIN_STEP_RATE) return 0
+        if (rate < MIN_STEP_RATE) return null
 
-        // Cap both the absolute fling and the extrapolation of what the finger
-        // actually covered, so a single noisy sample cannot launch a long roll.
-        val projected = minOf(
-            rate * PROJECTION_SECONDS,
-            recentSteps * MAX_RECENT_MULTIPLIER,
-            MAX_STEPS.toFloat(),
+        val speed = minOf(
+            rate,
+            MAX_STEP_RATE,
+            recentSteps * MAX_RECENT_MULTIPLIER * FLING_FRICTION,
         )
-        val magnitude = projected.roundToInt()
-        if (magnitude == 0) return 0
-        return if (dx < 0f) -magnitude else magnitude
+        val durationMs = (ln(speed / MIN_END_RATE) / FLING_FRICTION * 1000f)
+            .toLong()
+            .coerceAtMost(MAX_DURATION_MS)
+        return Fling(velocity = speed * sign(dx), durationMs = durationMs)
     }
 }

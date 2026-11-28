@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import com.geno1024.ai.upermime.R
 import kotlin.math.abs
 
@@ -56,14 +57,15 @@ class CodePointWheelView(context: Context) : View(context) {
     private var lastX = 0f
     private var downX = 0f
     private var dragging = false
-    private var flingAnimator: ValueAnimator? = null
+    /** The fling or the final snap; either one keeps the anchor pinned. */
+    private var motionAnimator: ValueAnimator? = null
 
     /** Recent touch samples, used to estimate the velocity on release. */
     private val samples = ArrayDeque<Sample>()
 
     /** True for a drag or the inertia animation that follows it. */
     private val gestureActive: Boolean
-        get() = dragging || flingAnimator?.isRunning == true
+        get() = dragging || motionAnimator?.isRunning == true
 
     private data class Sample(val time: Long, val x: Float)
 
@@ -132,8 +134,8 @@ class CodePointWheelView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // A new touch interrupts any inertia still in flight.
-                stopFling()
+                // A new touch interrupts any inertia or snap still in flight.
+                stopMotion()
                 settleGesture()
                 downX = event.x
                 lastX = event.x
@@ -171,7 +173,7 @@ class CodePointWheelView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                stopFling()
+                stopMotion()
                 settleGesture()
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return true
@@ -181,11 +183,11 @@ class CodePointWheelView(context: Context) : View(context) {
         }
     }
 
-    /** Projects the release velocity into a decelerating multi-step scroll. */
+    /** Scrolls with velocity-proportional friction, then snaps to one item. */
     private fun startFling() {
         val newest = samples.lastOrNull()
         if (newest == null) {
-            settleGesture()
+            startSnap()
             return
         }
         pruneSamples(newest.time)
@@ -194,45 +196,93 @@ class CodePointWheelView(context: Context) : View(context) {
         val reference = samples.lastOrNull {
             newest.time - it.time >= FlingCalculator.MIN_SAMPLE_SPAN_MS
         } ?: samples.first()
-        val steps = FlingCalculator.steps(
+        val fling = FlingCalculator.fling(
             dx = newest.x - reference.x,
             dtMs = newest.time - reference.time,
             itemWidth = itemWidth,
         )
-        if (steps == 0) {
-            settleGesture()
+        if (fling == null) {
+            startSnap()
             return
         }
 
         val start = offset
-        val end = start + steps * itemWidth
-        val duration = (BASE_FLING_DURATION_MS + abs(steps) * MS_PER_STEP)
-            .coerceAtMost(MAX_FLING_DURATION_MS)
-            .toLong()
-        val animator = ValueAnimator.ofFloat(start, end).apply {
-            this.duration = duration
-            interpolator = DecelerateInterpolator(DECELERATION)
-            addUpdateListener { animation ->
-                offset = animation.animatedValue as Float
+        startMotion(
+            fling.durationMs,
+            onUpdate = { elapsedMs ->
+                offset = start + fling.offsetAt(elapsedMs.toLong()) * itemWidth
                 rebase()
+                invalidate()
+            },
+            onEnd = ::startSnap,
+        )
+    }
+
+    private fun startMotion(durationMs: Long, onUpdate: (Float) -> Unit, onEnd: () -> Unit) {
+        val animator = ValueAnimator.ofFloat(0f, durationMs.toFloat()).apply {
+            duration = durationMs
+            interpolator = LinearInterpolator()
+            addUpdateListener { onUpdate(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (motionAnimator == animation) {
+                        motionAnimator = null
+                        onEnd()
+                    }
+                }
+            })
+        }
+        motionAnimator = animator
+        animator.start()
+    }
+
+    /** Eases the leftover fraction into the visually nearest character. */
+    private fun startSnap() {
+        var residual = offset
+        while (residual >= itemWidth / 2f) {
+            val previous = previousCharacter(anchor)
+            if (previous == anchor) break
+            anchor = previous
+            residual -= itemWidth
+            stepFeedback()
+        }
+        while (residual <= -itemWidth / 2f) {
+            val next = nextCharacter(anchor)
+            if (next == anchor) break
+            anchor = next
+            residual += itemWidth
+            stepFeedback()
+        }
+        offset = residual
+        if (abs(residual) < 0.5f) {
+            offset = 0f
+            settleGesture()
+            return
+        }
+
+        val animator = ValueAnimator.ofFloat(residual, 0f).apply {
+            duration = SNAP_DURATION_MS
+            interpolator = DecelerateInterpolator(2f)
+            addUpdateListener {
+                offset = it.animatedValue as Float
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (flingAnimator == animation) {
-                        flingAnimator = null
+                    if (motionAnimator == animation) {
+                        motionAnimator = null
                         settleGesture()
                     }
                 }
             })
         }
-        flingAnimator = animator
+        motionAnimator = animator
         animator.start()
     }
 
-    private fun stopFling() {
-        flingAnimator?.let { animator ->
-            flingAnimator = null
+    private fun stopMotion() {
+        motionAnimator?.let { animator ->
+            motionAnimator = null
             animator.removeAllUpdateListeners()
             animator.removeAllListeners()
             animator.cancel()
@@ -241,7 +291,6 @@ class CodePointWheelView(context: Context) : View(context) {
 
     /** Commits the final anchor and resets the wheel to a resting state. */
     private fun settleGesture() {
-        if (!gestureActive) return
         if (anchor != codePoint) onSelect?.invoke(anchor)
         offset = 0f
         dragging = false
@@ -305,9 +354,6 @@ class CodePointWheelView(context: Context) : View(context) {
     private companion object {
         const val MAX_CODE_POINT = 0x10FFFF
         const val SAMPLE_WINDOW_MS = 160L
-        const val BASE_FLING_DURATION_MS = 160
-        const val MS_PER_STEP = 12
-        const val MAX_FLING_DURATION_MS = 500
-        const val DECELERATION = 1.6f
+        const val SNAP_DURATION_MS = 90L
     }
 }
