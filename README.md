@@ -36,7 +36,9 @@
 
 Release 使用 org 共享 keystore，见 `RULES/KEYSTORE.md`；本地没有配置 secret 时只能出 debug 包。CI 见 `.github/workflows/build.yml`。
 
-每次 master 打包都会滚动发布 GitHub Releases 的 `canary` prerelease（`Build` workflow 的 `Publish canary` job），标题与 APK 资产名里带五段版本号。后续若加应用内更新器，按 org 规范选通道 A（只从 `api.github.com` 读元数据、只比 `env`），不要新建元数据源。
+每次 master 打包都会滚动发布 GitHub Releases 的 `canary` prerelease（`Build` workflow 的 `Publish canary` job），标题与 APK 资产名里带五段版本号。
+
+应用内更新按 org 规范走通道 A：元数据只从 `api.github.com` 读，镜像仅用于 APK 文件传输；只比版本号里的 `env`（提交数），解析失败明确报错。入口页的「检查更新」按钮进入更新页，页面进入时自动检查（30 分钟内不重复），可忽略版本、选下载源、下载并安装。下载先写 `.part` 再校验长度与 ZIP 头后原子落盘，经 `FileProvider` 交给系统安装器。
 
 ## 已知限制
 

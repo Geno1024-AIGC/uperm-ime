@@ -83,6 +83,12 @@ android {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
+
+    testOptions {
+        // Unit tests touch java.net and org.json; Android stubs would return
+        // null/throw instead of running the real parsers.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -93,4 +99,12 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.livedata)
+    implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json)
 }

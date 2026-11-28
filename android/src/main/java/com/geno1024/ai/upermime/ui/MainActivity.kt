@@ -48,6 +48,12 @@ class MainActivity : Activity() {
                 }
             },
         )
+        root.addView(
+            Button(this).apply {
+                text = getString(R.string.update_open)
+                setOnClickListener { startActivity(Intent(this@MainActivity, UpdateActivity::class.java)) }
+            },
+        )
         setContentView(root)
     }
 
