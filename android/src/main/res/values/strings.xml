@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">uPerm IME</string>
+    <string name="ime_label">Unicode 码点输入法</string>
+
+    <string name="ime_hint">输入十六进制码点，点按字符或空格上屏</string>
+    <string name="ime_prefix_u">U+</string>
+    <string name="ime_prefix_hex">0x</string>
+    <string name="ime_prefix_backslash_u">\\u</string>
+    <string name="ime_clear">清空</string>
+    <string name="ime_backspace">⌫</string>
+    <string name="ime_commit">上屏（空格）</string>
+    <string name="ime_enter">换行</string>
+    <string name="ime_ready">按空格上屏，或点按上方字符</string>
+    <string name="ime_empty">先输入 1F600 之类的十六进制码点</string>
+    <string name="ime_error_empty">还没有输入码点</string>
+    <string name="ime_error_invalid_hex">只能输入 0–9、A–F</string>
+    <string name="ime_error_too_many_digits">码点太长了（最多 8 位）</string>
+    <string name="ime_error_out_of_range">超出 Unicode 范围（最大 10FFFF）</string>
+    <string name="ime_error_surrogate">代理项不是独立字符</string>
+
+    <string name="setup_title">uPerm IME</string>
+    <string name="setup_intro">输入 Unicode 码点的十六进制值，输出对应字符。支持 1F600、U+4E2D、0x4E2D、\\u4E2D。</string>
+    <string name="setup_steps">1. 点下面的“启用输入法”，在系统设置里打开 Unicode 码点输入法。\n2. 回到任意输入框，切换到该输入法。\n3. 输入码点后按“上屏”或空格；空缓冲区时空格正常输入空格。</string>
+    <string name="setup_open_settings">启用输入法</string>
+    <string name="setup_pick">选择输入法</string>
+</resources>

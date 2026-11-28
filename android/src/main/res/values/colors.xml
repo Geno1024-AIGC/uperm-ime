@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ime_background">#FF202124</color>
+    <color name="ime_preview">#FFE8EAED</color>
+    <color name="ime_character">#FFFFFFFF</color>
+    <color name="ime_hint">#FF9AA0A6</color>
+    <color name="ime_error">#FFFFB4B4</color>
+    <color name="ime_key_text">#FFE8EAED</color>
+    <color name="ime_key_bg">#FF303134</color>
+    <color name="ime_key_pressed">#FF5F6368</color>
+    <color name="ime_key_stroke">#FF3C4043</color>
+</resources>

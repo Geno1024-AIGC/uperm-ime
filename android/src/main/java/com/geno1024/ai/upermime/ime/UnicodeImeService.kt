@@ -1,0 +1,114 @@
+package com.geno1024.ai.upermime.ime
+
+import android.inputmethodservice.InputMethodService
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import com.geno1024.ai.upermime.core.UnicodeInputEngine
+import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
+import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
+
+/**
+ * Android's InputMethodService adapter over [UnicodeInputEngine]. It owns only
+ * platform concerns: keystrokes, InputConnection, and rendering. Parsing lives
+ * in :core so the Windows port can reuse it unchanged.
+ */
+class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
+    private val engine = UnicodeInputEngine()
+    private var keyboard: UnicodeKeyboardView? = null
+
+    override fun onCreateInputView(): View {
+        val view = UnicodeKeyboardView(this)
+        view.listener = this
+        keyboard = view
+        render()
+        return view
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        // A code point started in one field must not leak into another.
+        engine.clear()
+        render()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        engine.clear()
+        render()
+        super.onFinishInputView(finishingInput)
+    }
+
+    /**
+     * Hardware keys only belong to us while a code point is being typed. With an
+     * empty buffer the app must keep receiving ordinary digits and letters.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (engine.state().isEmpty) return super.onKeyDown(keyCode, event)
+        val action = when (keyCode) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
+                KeyAction.Hex(('0'.code + keyCode - KeyEvent.KEYCODE_0).toChar())
+
+            in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_F ->
+                KeyAction.Hex(('A'.code + keyCode - KeyEvent.KEYCODE_A).toChar())
+
+            KeyEvent.KEYCODE_DEL -> KeyAction.Backspace
+            KeyEvent.KEYCODE_SPACE -> KeyAction.Commit
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> KeyAction.Enter
+            KeyEvent.KEYCODE_ESCAPE -> KeyAction.Clear
+            else -> null
+        } ?: return super.onKeyDown(keyCode, event)
+        onKey(action)
+        return true
+    }
+
+    override fun onKey(action: KeyAction) {
+        when (action) {
+            is KeyAction.Hex -> engine.appendHexDigit(action.digit)
+            is KeyAction.Prefix -> engine.startPrefix(action.value)
+            KeyAction.Clear -> engine.clear()
+            KeyAction.Backspace -> {
+                if (engine.state().isEmpty) sendKey(KeyEvent.KEYCODE_DEL) else engine.backspace()
+            }
+
+            KeyAction.Commit -> commitSpaceOrCharacter()
+            KeyAction.Enter -> commitBeforeEnter()
+        }
+        render()
+    }
+
+    private fun commitSpaceOrCharacter() {
+        val state = engine.state()
+        val text = when {
+            state.canCommit -> state.character!!
+            state.isEmpty -> " "
+            // Never swallow half-typed input: commit it as plain text plus space.
+            else -> state.raw + " "
+        }
+        commitText(text)
+    }
+
+    private fun commitBeforeEnter() {
+        val state = engine.state()
+        if (state.canCommit) {
+            commitText(state.character!!)
+        } else if (!state.isEmpty) {
+            commitText(state.raw)
+        }
+        sendKey(KeyEvent.KEYCODE_ENTER)
+    }
+
+    private fun commitText(text: String) {
+        currentInputConnection?.commitText(text, 1)
+        engine.clear()
+    }
+
+    private fun sendKey(keyCode: Int) {
+        val connection = currentInputConnection ?: return
+        connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    private fun render() {
+        keyboard?.render(engine.state())
+    }
+}
