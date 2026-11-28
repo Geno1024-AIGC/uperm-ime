@@ -190,9 +190,19 @@ class CodePointWheelView(context: Context) : View(context) {
             return
         }
         pruneSamples(newest.time)
-        val oldest = samples.first()
-        val dt = newest.time - oldest.time
-        val velocity = if (dt > 0) (newest.x - oldest.x) / dt.toFloat() else 0f
+        // Average over a span of at least 40 ms. Using the two most recent
+        // samples made a 1-2 ms gap turn a tiny movement into a huge px/ms and
+        // launched a 30+ step fling from a gentle swipe.
+        val reference = samples.lastOrNull {
+            newest.time - it.time >= MIN_FLING_SAMPLE_SPAN_MS
+        } ?: samples.first()
+        val dt = newest.time - reference.time
+        if (dt < MIN_FLING_SAMPLE_SPAN_MS) {
+            settleGesture()
+            return
+        }
+        val velocity = ((newest.x - reference.x) / dt.toFloat())
+            .coerceIn(-MAX_FLING_VELOCITY, MAX_FLING_VELOCITY)
 
         if (abs(velocity) < MIN_FLING_VELOCITY) {
             settleGesture()
@@ -308,12 +318,16 @@ class CodePointWheelView(context: Context) : View(context) {
 
     private companion object {
         const val MAX_CODE_POINT = 0x10FFFF
-        const val SAMPLE_WINDOW_MS = 100L
+        const val SAMPLE_WINDOW_MS = 120L
+        /** Never derive velocity from a gap shorter than this. */
+        const val MIN_FLING_SAMPLE_SPAN_MS = 40L
         /** Ignore slow drift; only a real flick starts an inertia scroll. */
         const val MIN_FLING_VELOCITY = 0.3f // px per ms
+        /** A single gesture cannot exceed this speed, however fast the flick. */
+        const val MAX_FLING_VELOCITY = 4f // px per ms
         /** How far the release velocity is projected, in milliseconds. */
         const val FLING_REACH_MS = 350f
-        const val MAX_FLING_STEPS = 48
+        const val MAX_FLING_STEPS = 20
         const val BASE_FLING_DURATION_MS = 180
         const val MS_PER_STEP = 14
         const val MAX_FLING_DURATION_MS = 700
