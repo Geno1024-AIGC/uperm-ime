@@ -1,5 +1,8 @@
 package com.geno1024.ai.upermime.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -9,21 +12,25 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import com.geno1024.ai.upermime.R
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * A horizontally draggable code-point wheel. Every item width of drag advances
  * one code point and rebases the offset, so a single gesture can scroll through
- * arbitrarily many characters. Neighbours are drawn smaller and more
- * transparent the further they are from the centre.
+ * arbitrarily many characters. A quick flick is projected into an inertial
+ * fling that keeps stepping after the finger lifts. Neighbours are drawn smaller
+ * and more transparent the further they are from the centre.
  */
 class CodePointWheelView(context: Context) : View(context) {
     var codePoint: Int? = null
         set(value) {
             field = value
-            // A render may arrive mid-drag; keep the gesture's own anchor.
-            if (!dragging) anchor = value ?: 0
+            // A render may arrive mid-gesture (a fling included); keep the
+            // gesture's own anchor instead of snapping back mid-scroll.
+            if (!gestureActive) anchor = value ?: 0
             invalidate()
         }
 
@@ -50,6 +57,16 @@ class CodePointWheelView(context: Context) : View(context) {
     private var lastX = 0f
     private var downX = 0f
     private var dragging = false
+    private var flingAnimator: ValueAnimator? = null
+
+    /** Recent touch samples, used to estimate the velocity on release. */
+    private val samples = ArrayDeque<Sample>()
+
+    /** True for a drag or the inertia animation that follows it. */
+    private val gestureActive: Boolean
+        get() = dragging || flingAnimator?.isRunning == true
+
+    private data class Sample(val time: Long, val x: Float)
 
     init {
         val metrics = resources.displayMetrics
@@ -75,7 +92,7 @@ class CodePointWheelView(context: Context) : View(context) {
     }
 
     /** The character currently nearest the centre of the wheel. */
-    private fun centredCodePoint(): Int? = if (dragging) anchor else codePoint
+    private fun centredCodePoint(): Int? = if (gestureActive) anchor else codePoint
 
     override fun onDraw(canvas: Canvas) {
         val centre = centredCodePoint()
@@ -116,16 +133,23 @@ class CodePointWheelView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A new touch interrupts any inertia still in flight.
+                stopFling()
+                settleGesture()
                 downX = event.x
                 lastX = event.x
                 anchor = codePoint ?: 0
                 offset = 0f
                 dragging = false
+                samples.clear()
+                samples.addLast(Sample(event.eventTime, event.x))
                 parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
+                samples.addLast(Sample(event.eventTime, event.x))
+                pruneSamples(event.eventTime)
                 if (abs(event.x - downX) > touchSlop) dragging = true
                 if (dragging) {
                     offset += event.x - lastX
@@ -136,22 +160,101 @@ class CodePointWheelView(context: Context) : View(context) {
                 return true
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (event.actionMasked == MotionEvent.ACTION_UP && !dragging) {
+            MotionEvent.ACTION_UP -> {
+                samples.addLast(Sample(event.eventTime, event.x))
+                if (!dragging) {
                     performClick()
-                } else if (dragging) {
-                    // Every step was already reported while scrolling; catch a
-                    // possible remainder and settle the wheel on it.
-                    if (anchor != codePoint) onSelect?.invoke(anchor)
-                    offset = 0f
-                    dragging = false
-                    invalidate()
+                } else {
+                    startFling()
                 }
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return true
             }
 
+            MotionEvent.ACTION_CANCEL -> {
+                stopFling()
+                settleGesture()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
+
             else -> return super.onTouchEvent(event)
+        }
+    }
+
+    /** Projects the release velocity into a decelerating multi-step scroll. */
+    private fun startFling() {
+        val newest = samples.lastOrNull()
+        if (newest == null) {
+            settleGesture()
+            return
+        }
+        pruneSamples(newest.time)
+        val oldest = samples.first()
+        val dt = newest.time - oldest.time
+        val velocity = if (dt > 0) (newest.x - oldest.x) / dt.toFloat() else 0f
+
+        if (abs(velocity) < MIN_FLING_VELOCITY) {
+            settleGesture()
+            return
+        }
+        // A negative (leftward) velocity lowers the offset, which rebase()
+        // turns into increasing code points — so the wheel follows the finger.
+        val steps = (velocity * FLING_REACH_MS / itemWidth)
+            .roundToInt()
+            .coerceIn(-MAX_FLING_STEPS, MAX_FLING_STEPS)
+        if (steps == 0) {
+            settleGesture()
+            return
+        }
+
+        val start = offset
+        val end = start + steps * itemWidth
+        val duration = (BASE_FLING_DURATION_MS + abs(steps) * MS_PER_STEP)
+            .coerceAtMost(MAX_FLING_DURATION_MS)
+            .toLong()
+        val animator = ValueAnimator.ofFloat(start, end).apply {
+            this.duration = duration
+            interpolator = DecelerateInterpolator(DECELERATION)
+            addUpdateListener { animation ->
+                offset = animation.animatedValue as Float
+                rebase()
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (flingAnimator == animation) {
+                        flingAnimator = null
+                        settleGesture()
+                    }
+                }
+            })
+        }
+        flingAnimator = animator
+        animator.start()
+    }
+
+    private fun stopFling() {
+        flingAnimator?.let { animator ->
+            flingAnimator = null
+            animator.removeAllUpdateListeners()
+            animator.removeAllListeners()
+            animator.cancel()
+        }
+    }
+
+    /** Commits the final anchor and resets the wheel to a resting state. */
+    private fun settleGesture() {
+        if (!gestureActive) return
+        if (anchor != codePoint) onSelect?.invoke(anchor)
+        offset = 0f
+        dragging = false
+        invalidate()
+    }
+
+    private fun pruneSamples(now: Long) {
+        while (samples.size > 1 && now - samples.first().time > SAMPLE_WINDOW_MS) {
+            samples.removeFirst()
         }
     }
 
@@ -205,5 +308,15 @@ class CodePointWheelView(context: Context) : View(context) {
 
     private companion object {
         const val MAX_CODE_POINT = 0x10FFFF
+        const val SAMPLE_WINDOW_MS = 100L
+        /** Ignore slow drift; only a real flick starts an inertia scroll. */
+        const val MIN_FLING_VELOCITY = 0.3f // px per ms
+        /** How far the release velocity is projected, in milliseconds. */
+        const val FLING_REACH_MS = 350f
+        const val MAX_FLING_STEPS = 48
+        const val BASE_FLING_DURATION_MS = 180
+        const val MS_PER_STEP = 14
+        const val MAX_FLING_DURATION_MS = 700
+        const val DECELERATION = 1.6f
     }
 }
