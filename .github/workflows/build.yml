@@ -60,9 +60,18 @@ jobs:
   release:
     name: Sign and package
     needs: verify
+    # A pull request must never publish, and forks do not receive secrets.
+    # Test and lint still run above, so PRs are fully checked.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
+      head_sha: ${{ steps.version.outputs.head_sha }}
+      file_name: ${{ steps.version.outputs.file_name }}
 
     steps:
       - uses: actions/checkout@v7
@@ -118,23 +127,129 @@ jobs:
           "$apksigner" verify --print-certs "$apk"
 
       - name: Stamp the artifact
-        env:
-          SHORT_SHA: ${{ github.sha }}
+        id: version
+        # Read the stamp out of the built APK instead of recomputing it, so the
+        # published metadata always matches the APK that was signed.
         run: |
           set -euo pipefail
           apk=android/build/outputs/apk/release/android-release.apk
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
           badging="$("$aapt2" dump badging "$apk")"
           version_name="$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
-          if [ -z "$version_name" ]; then
+          version_code="$(sed -n "s/.* versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          # Full sha separately: actions/checkout only treats a ref as a commit
+          # when it is all 40 hex characters.
+          head_sha="$(git rev-parse HEAD)"
+
+          if [ -z "$version_name" ] || [ -z "$version_code" ]; then
             echo "::error::could not read a version out of the built APK"
             exit 1
           fi
+
+          file_name="uperm-ime-${version_name}-build${GITHUB_RUN_NUMBER}-${short_sha}.apk"
           mkdir -p dist
-          cp "$apk" "dist/uperm-ime-${version_name}-build${GITHUB_RUN_NUMBER}.apk"
+          cp "$apk" "dist/$file_name"
+
+          {
+            echo "version_name=$version_name"
+            echo "version_code=$version_code"
+            echo "short_sha=$short_sha"
+            echo "head_sha=$head_sha"
+            echo "file_name=$file_name"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Built $file_name (versionCode $version_code)"
 
       - uses: actions/upload-artifact@v7
         with:
           name: app-release
           path: dist/*.apk
           if-no-files-found: error
+
+  prerelease:
+    name: Publish canary
+    needs: release
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Only this job may write to the repository.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-release
+          path: apk
+
+      - name: Publish rolling pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: canary
+          VERSION_NAME: ${{ needs.release.outputs.version_name }}
+          VERSION_CODE: ${{ needs.release.outputs.version_code }}
+          SHORT_SHA: ${{ needs.release.outputs.short_sha }}
+          FILE_NAME: ${{ needs.release.outputs.file_name }}
+          FULL_SHA: ${{ needs.release.outputs.head_sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mapfile -t built < <(find apk -maxdepth 1 -name '*.apk')
+          if [ "${#built[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one APK under apk/, found ${#built[@]}"
+            exit 1
+          fi
+          artifact="${built[0]}"
+          subject="$(git log -1 --pretty=%s)"
+          notes="$(printf 'Build #%s, version `%s` (versionCode `%s`), commit `%s`.\n\n%s\n\nSigned canary APK. Install it over the previous build; Android verifies the signature.\n\nAsset: `%s`.' \
+            "$RUN_NUMBER" "$VERSION_NAME" "$VERSION_CODE" "$SHORT_SHA" "$subject" "$FILE_NAME")"
+
+          # Recreate the rolling tag at the exact commit that produced this APK.
+          # Deleting first also drops the previous run's differently-named APK,
+          # so the release never lists two installable files. A draft can leave
+          # the tag behind, so clear the ref explicitly as well.
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          git push origin --delete "refs/tags/$TAG" 2>/dev/null || true
+          git tag -d "$TAG" 2>/dev/null || true
+
+          # Create the tag before the release. Asking `gh release create` to
+          # create it with --target intermittently produces a draft with an
+          # untagged URL, which the anonymous release API cannot read at all.
+          git tag "$TAG" "$FULL_SHA"
+          git push --force origin "refs/tags/$TAG"
+          gh release create "$TAG" "$artifact" \
+            --title "uPerm IME $VERSION_NAME canary" \
+            --notes "$notes" \
+            --prerelease
+
+          # Even with the tag in place GitHub can briefly expose an unpublished
+          # release, so publish again and wait until the anonymous endpoint the
+          # app would use returns this build as a non-draft release.
+          expected="uPerm IME $VERSION_NAME canary"
+          ok=0
+          name=""
+          draft=""
+          for attempt in 1 2 3 4 5 6; do
+            gh release edit "$TAG" --draft=false --prerelease >/dev/null 2>&1 || true
+            info="$(gh api "repos/$GH_REPO/releases/tags/$TAG" \
+              --jq '"\(.name)\t\(.draft)"' 2>/dev/null || true)"
+            IFS=$'\t' read -r name draft <<< "$info"
+            if [ "$name" = "$expected" ] && [ "$draft" = "false" ]; then
+              ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::canary release is not readable at tag $TAG: got name='$name', draft='$draft', expected '$expected'"
+            exit 1
+          fi
+
+          echo "Published https://github.com/$GH_REPO/releases/tag/$TAG"

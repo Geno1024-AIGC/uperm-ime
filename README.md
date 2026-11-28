@@ -34,7 +34,7 @@
 
 Release 使用 org 共享 keystore，见 `RULES/KEYSTORE.md`；本地没有配置 secret 时只能出 debug 包。CI 见 `.github/workflows/build.yml`。
 
-第一版没有应用内更新器；后续若加，按 org 规范选通道 A（GitHub Releases + 五段版本号，只比 `env`），不要新建元数据源。
+每次 master 打包都会滚动发布 GitHub Releases 的 `canary` prerelease（`Build` workflow 的 `Publish canary` job），标题与 APK 资产名里带五段版本号。后续若加应用内更新器，按 org 规范选通道 A（只从 `api.github.com` 读元数据、只比 `env`），不要新建元数据源。
 
 ## 已知限制
 
