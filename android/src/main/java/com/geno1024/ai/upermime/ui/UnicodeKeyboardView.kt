@@ -50,11 +50,15 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
     private val rawText = TextView(context)
     private val wheel = CodePointWheelView(context)
-    private val infoText = TextView(context)
-    private val errorText = TextView(context)
+    /** One shared slot: an error, the metadata line, or nothing at all. */
+    private val detailText = TextView(context)
 
     /** Nav-bar height delivered by insets; included in the total keyboard height. */
     private var navBarBottom = 0
+
+    /** The detail row adds its own height so the keys never get squeezed. */
+    private var detailVisible = false
+    private val detailRowDp = if (compact) 14 else 16
 
     init {
         orientation = LinearLayout.VERTICAL
@@ -134,31 +138,52 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
         wheel.codePoint = state.codePoint
 
-        // No static hint: resting state stays clean, parse errors get the red
-        // line, and a valid code point shows its block, name and Unicode age.
+        // One detail slot, never two stacked rows: an error, the metadata line,
+        // or nothing. Its height is added to the keyboard so the keys keep the
+        // same size and the last row stays above the IME navigation bar.
         val error = state.error.takeIf { !state.isEmpty }
-        errorText.visibility = if (error == null) View.GONE else View.VISIBLE
-        errorText.text = when (error) {
-            UnicodeParseError.INVALID_HEX -> getString(R.string.ime_error_invalid_hex)
-            UnicodeParseError.TOO_MANY_DIGITS -> getString(R.string.ime_error_too_many_digits)
-            UnicodeParseError.OUT_OF_RANGE -> getString(R.string.ime_error_out_of_range)
-            UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
-            UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
-            null -> ""
-        }
-
         val codePoint = state.codePoint
-        infoText.visibility = if (error == null && codePoint != null) View.VISIBLE else View.GONE
-        if (error == null && codePoint != null) {
-            val metadata = UnicodeMetadata.of(codePoint)
-            val age = runCatching { UCharacter.getAge(codePoint)?.toString() }
-                .getOrNull()
-                ?.takeIf(String::isNotBlank)
-            infoText.text = buildList {
-                metadata.block?.let(::add)
-                metadata.name?.let(::add)
-                age?.let { add("Unicode $it") }
-            }.joinToString(" · ")
+        when {
+            error != null -> setDetail(
+                when (error) {
+                    UnicodeParseError.INVALID_HEX -> getString(R.string.ime_error_invalid_hex)
+                    UnicodeParseError.TOO_MANY_DIGITS -> getString(R.string.ime_error_too_many_digits)
+                    UnicodeParseError.OUT_OF_RANGE -> getString(R.string.ime_error_out_of_range)
+                    UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
+                    UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
+                },
+                R.color.ime_error,
+            )
+
+            codePoint != null -> {
+                val metadata = UnicodeMetadata.of(codePoint)
+                val age = runCatching { UCharacter.getAge(codePoint)?.toString() }
+                    .getOrNull()
+                    ?.takeIf(String::isNotBlank)
+                setDetail(
+                    buildList {
+                        metadata.block?.let(::add)
+                        metadata.name?.let(::add)
+                        age?.let { add("Unicode $it") }
+                    }.joinToString(" · "),
+                    R.color.ime_info,
+                )
+            }
+
+            else -> setDetail(null, R.color.ime_info)
+        }
+    }
+
+    private fun setDetail(text: String?, colorRes: Int) {
+        detailText.visibility = if (text == null) View.GONE else View.VISIBLE
+        if (text != null) {
+            detailText.text = text
+            detailText.setTextColor(context.getColor(colorRes))
+        }
+        if ((text != null) != detailVisible) {
+            detailVisible = text != null
+            layoutParams?.height = keyboardHeightPx()
+            requestLayout()
         }
     }
 
@@ -174,7 +199,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         } else {
             (screenDp * 0.38f).toInt().coerceIn(240, 320)
         }
-        return dp(desiredDp) + navBarBottom
+        return dp(desiredDp + if (detailVisible) detailRowDp else 0) + navBarBottom
     }
 
     /** Monospace digits, draggable wheel, and a metadata line; no static hint. */
@@ -202,25 +227,16 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
         addView(wheel)
 
-        infoText.apply {
+        detailText.apply {
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 11f)
             setTextColor(context.getColor(R.color.ime_info))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, 0)
             visibility = View.GONE
         }
-        addView(infoText)
-
-        errorText.apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(context.getColor(R.color.ime_error))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            visibility = View.GONE
-        }
-        addView(errorText)
+        addView(detailText)
     }
 
     private fun keyArea(): ScrollView = ScrollView(context).apply {
