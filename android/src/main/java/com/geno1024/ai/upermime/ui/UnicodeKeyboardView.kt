@@ -168,7 +168,15 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                     .getOrNull()
                     ?.takeIf(String::isNotBlank)
                 setDetail(
-                    listOf(metadata.block, metadata.name, age?.let { "Unicode $it" }),
+                    listOf(
+                        metadata.block?.let { block ->
+                            metadata.blockRange?.let { range ->
+                                "$block (${hex(range.first)}..${hex(range.last)})"
+                            } ?: block
+                        },
+                        metadata.name,
+                        age?.let { "Unicode $it" },
+                    ),
                     R.color.ime_info,
                 )
             }
@@ -340,6 +348,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     private fun backspaceKey() = Key(getString(R.string.ime_backspace), KeyAction.Backspace)
 
     private fun hexKey(digit: Char) = Key(digit.toString(), KeyAction.Hex(digit))
+
+    private fun hex(value: Int): String = value.toString(16).uppercase().padStart(4, '0')
 
     private fun getString(resId: Int): String = context.getString(resId)
 
