@@ -52,4 +52,32 @@ class UnicodeInputEngineTest {
         assertFalse(engine.appendHexDigit('1'))
         assertEquals("000000", engine.state().raw)
     }
+
+    @Test
+    fun rewritingACodePointKeepsTheNotationAndWidth() {
+        val engine = UnicodeInputEngine()
+        engine.startPrefix("U+")
+        "4E2D".forEach(engine::appendHexDigit)
+
+        engine.setCodePoint(0x4E2E)
+        assertEquals("U+4E2E", engine.state().raw)
+        assertEquals(0x4E2E, engine.state().codePoint)
+
+        engine.setCodePoint(0x1F600)
+        assertEquals("U+1F600", engine.state().raw)
+
+        engine.clear()
+        "0041".forEach(engine::appendHexDigit)
+        engine.setCodePoint(0x42)
+        assertEquals("0042", engine.state().raw)
+    }
+
+    @Test
+    fun rewritingRejectsSurrogatesAndOutOfRangeValues() {
+        val engine = UnicodeInputEngine()
+        "41".forEach(engine::appendHexDigit)
+        assertFalse(runCatching { engine.setCodePoint(0xD800) }.isSuccess)
+        assertFalse(runCatching { engine.setCodePoint(0x110000) }.isSuccess)
+        assertEquals("41", engine.state().raw)
+    }
 }

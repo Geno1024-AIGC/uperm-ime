@@ -33,6 +33,9 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         data object Commit : KeyAction
 
         data object Enter : KeyAction
+
+        /** The wheel scrolled a neighbour into the centre. */
+        data class SetCodePoint(val codePoint: Int) : KeyAction
     }
 
     fun interface Listener {
@@ -44,8 +47,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     private val compact = resources.configuration.screenHeightDp < 600
 
     private val rawText = TextView(context)
-    private val characterText = TextView(context)
-    private val hintText = TextView(context)
+    private val wheel = CodePointWheelView(context)
+    private val errorText = TextView(context)
 
     /** Nav-bar height delivered by insets; included in the total keyboard height. */
     private var navBarBottom = 0
@@ -65,10 +68,11 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE
 
+        wheel.onSelect = { listener?.onKey(KeyAction.SetCodePoint(it)) }
+        wheel.onTap = { listener?.onKey(KeyAction.Commit) }
+
         addView(preview())
         addView(keyArea())
-
-        characterText.setOnClickListener { listener?.onKey(KeyAction.Commit) }
     }
 
     /**
@@ -120,24 +124,25 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
     fun render(state: UnicodeInputState) {
         rawText.text = state.raw.ifEmpty { "—" }
-        characterText.text = state.character ?: "·"
-        hintText.text = when {
-            state.isEmpty -> getString(R.string.ime_empty)
-            state.canCommit -> getString(R.string.ime_ready)
-            else -> when (state.error) {
-                UnicodeParseError.INVALID_HEX -> getString(R.string.ime_error_invalid_hex)
-                UnicodeParseError.TOO_MANY_DIGITS -> getString(R.string.ime_error_too_many_digits)
-                UnicodeParseError.OUT_OF_RANGE -> getString(R.string.ime_error_out_of_range)
-                UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
-                UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
-                null -> getString(R.string.ime_hint)
-            }
-        }
-        hintText.setTextColor(
+        rawText.setTextColor(
             context.getColor(
-                if (state.error != null && !state.isEmpty) R.color.ime_error else R.color.ime_hint,
+                if (state.error != null && !state.isEmpty) R.color.ime_error else R.color.ime_preview,
             ),
         )
+        wheel.codePoint = state.codePoint
+
+        // The hint sentence is gone; only a real parse problem is shown, and
+        // never while the buffer is empty (that is the normal resting state).
+        val error = state.error.takeIf { !state.isEmpty }
+        errorText.visibility = if (error == null) View.GONE else View.VISIBLE
+        errorText.text = when (error) {
+            UnicodeParseError.INVALID_HEX -> getString(R.string.ime_error_invalid_hex)
+            UnicodeParseError.TOO_MANY_DIGITS -> getString(R.string.ime_error_too_many_digits)
+            UnicodeParseError.OUT_OF_RANGE -> getString(R.string.ime_error_out_of_range)
+            UnicodeParseError.SURROGATE -> getString(R.string.ime_error_surrogate)
+            UnicodeParseError.EMPTY -> getString(R.string.ime_error_empty)
+            null -> ""
+        }
     }
 
     /**
@@ -155,43 +160,40 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         return dp(desiredDp) + navBarBottom
     }
 
-    /** Wraps its content: a larger system font must never clip the hint line. */
+    /** Monospace digits above a draggable wheel; no static hint sentence. */
     private fun preview(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
-        setPadding(dp(10), dp(if (compact) 2 else 6), dp(10), dp(8))
+        setPadding(dp(10), dp(if (compact) 2 else 6), dp(10), dp(6))
 
         rawText.apply {
             typeface = Typeface.MONOSPACE
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(context.getColor(R.color.ime_preview))
+            gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         addView(rawText)
 
-        characterText.apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 28f else 38f)
-            setTextColor(context.getColor(R.color.ime_character))
-            isClickable = true
-            minHeight = dp(if (compact) 30 else 40)
-            maxLines = 1
-        }
-        addView(characterText)
+        wheel.layoutParams = LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(if (compact) 52 else 72),
+        )
+        addView(wheel)
 
-        hintText.apply {
-            gravity = Gravity.TOP
+        errorText.apply {
+            gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(context.getColor(R.color.ime_hint))
-            maxLines = 2
+            setTextColor(context.getColor(R.color.ime_error))
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(2), 0, 0)
+            visibility = View.GONE
         }
-        addView(hintText)
+        addView(errorText)
     }
 
     private fun keyArea(): ScrollView = ScrollView(context).apply {

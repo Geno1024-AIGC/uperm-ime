@@ -66,6 +66,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             is KeyAction.Hex -> engine.appendHexDigit(action.digit)
             is KeyAction.Prefix -> engine.startPrefix(action.value)
             KeyAction.Clear -> engine.clear()
+            is KeyAction.SetCodePoint -> engine.setCodePoint(action.codePoint)
             KeyAction.Backspace -> {
                 if (engine.state().isEmpty) sendKey(KeyEvent.KEYCODE_DEL) else engine.backspace()
             }

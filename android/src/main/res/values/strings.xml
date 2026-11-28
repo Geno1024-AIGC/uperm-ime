@@ -3,7 +3,6 @@
     <string name="app_name">uPerm IME</string>
     <string name="ime_label">Unicode 码点输入法</string>
 
-    <string name="ime_hint">输入十六进制码点，点按字符或空格上屏</string>
     <string name="ime_prefix_u">U+</string>
     <string name="ime_prefix_hex">0x</string>
     <string name="ime_prefix_backslash_u">\\u</string>
@@ -11,8 +10,6 @@
     <string name="ime_backspace">⌫</string>
     <string name="ime_commit">上屏（空格）</string>
     <string name="ime_enter">换行</string>
-    <string name="ime_ready">按空格上屏，或点按上方字符</string>
-    <string name="ime_empty">先输入 1F600 之类的十六进制码点</string>
     <string name="ime_error_empty">还没有输入码点</string>
     <string name="ime_error_invalid_hex">只能输入 0–9、A–F</string>
     <string name="ime_error_too_many_digits">码点太长了（最多 8 位）</string>
