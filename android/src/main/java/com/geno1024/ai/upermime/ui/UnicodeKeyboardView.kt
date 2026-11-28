@@ -1,11 +1,13 @@
 package com.geno1024.ai.upermime.ui
 
 import android.content.Context
+import android.graphics.Insets
 import android.graphics.Typeface
 import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -45,10 +47,23 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     private val characterText = TextView(context)
     private val hintText = TextView(context)
 
+    /** Nav-bar height delivered by insets; included in the total keyboard height. */
+    private var navBarBottom = 0
+
     init {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(context.getColor(R.color.ime_background))
         layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboardHeightPx())
+
+        // InputMethodService fits its window on every side *except* the bottom,
+        // so the IME navigation bar (hide-keyboard / switch-IME buttons) would
+        // otherwise cover our last row without ever appearing as an inset.
+        // LAYOUT_HIDE_NAVIGATION makes WindowManager deliver that bottom inset,
+        // as documented in AOSP's ThemedNavBarKeyboard sample.
+        @Suppress("DEPRECATION")
+        systemUiVisibility = systemUiVisibility or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
 
         addView(preview())
         addView(keyArea())
@@ -57,28 +72,50 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     }
 
     /**
-     * In three-button navigation mode the IME window can extend under the nav
-     * bar. Reserve it as bottom padding so the last row of keys stays tappable;
-     * gesture navigation reports a zero bottom inset here.
+     * Reserves the three-button IME bar as bottom padding. The view itself is
+     * laid out behind the bar (see the flags above), so the keys stay tappable
+     * and the app behind is not pushed up twice. The total height grows by the
+     * padding so the usable key area keeps its intended size.
      */
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        val bottom = navBarBottom(insets)
+        if (bottom != navBarBottom) {
+            navBarBottom = bottom
+            setPadding(paddingLeft, paddingTop, paddingRight, bottom)
+            layoutParams?.height = keyboardHeightPx()
+            requestLayout()
+        }
+        // We handled the bar ourselves; do not hand it to our children again.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            insets.inset(Insets.of(0, 0, 0, bottom))
+        } else {
+            @Suppress("DEPRECATION")
+            insets.replaceSystemWindowInsets(
+                insets.systemWindowInsetLeft,
+                insets.systemWindowInsetTop,
+                insets.systemWindowInsetRight,
+                0,
+            )
+        }
+    }
+
+    private fun navBarBottom(insets: WindowInsets): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bars = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            // Three-button navigation exposes its tappable IME bar here;
+            // gesture navigation reports zero, so nothing is reserved.
+            val tappable = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
+            maxOf(bars, tappable)
         } else {
             @Suppress("DEPRECATION") insets.systemWindowInsetBottom
         }
-        if (bottom != paddingBottom) {
-            setPadding(paddingLeft, paddingTop, paddingRight, bottom)
-        }
-        return super.onApplyWindowInsets(insets)
-    }
 
-    /** Never let the system hand us more height than the keyboard can use. */
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        val offered = MeasureSpec.getSize(heightSpec)
-        val wanted = keyboardHeightPx()
-        val height = if (offered > 0) minOf(offered, wanted) else wanted
-        super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        // The IME frame may offer a different height; keep ours stable.
+        super.onMeasure(
+            widthSpec,
+            MeasureSpec.makeMeasureSpec(keyboardHeightPx(), MeasureSpec.EXACTLY),
+        )
     }
 
     fun render(state: UnicodeInputState) {
@@ -104,9 +141,9 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     }
 
     /**
-     * Height follows the screen instead of the fixed 46dp rows that used to
-     * push the commit row under the navigation bar. The key area scrolls only
-     * when even the compact layout does not fit.
+     * Height follows the screen so fixed dp rows never push the commit row under
+     * the navigation bar. The key area scrolls only when even the compact
+     * layout does not fit.
      */
     private fun keyboardHeightPx(): Int {
         val screenDp = resources.configuration.screenHeightDp
@@ -115,13 +152,17 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         } else {
             (screenDp * 0.38f).toInt().coerceIn(240, 320)
         }
-        return dp(desiredDp)
+        return dp(desiredDp) + navBarBottom
     }
 
+    /** Wraps its content: a larger system font must never clip the hint line. */
     private fun preview(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (compact) 66 else 88))
-        setPadding(dp(10), dp(if (compact) 2 else 6), dp(10), dp(2))
+        layoutParams = LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        setPadding(dp(10), dp(if (compact) 2 else 6), dp(10), dp(8))
 
         rawText.apply {
             typeface = Typeface.MONOSPACE
@@ -143,11 +184,12 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         addView(characterText)
 
         hintText.apply {
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(context.getColor(R.color.ime_hint))
-            maxLines = 1
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, 0)
         }
         addView(hintText)
     }
