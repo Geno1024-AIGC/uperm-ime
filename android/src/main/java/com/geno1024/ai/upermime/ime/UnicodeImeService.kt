@@ -7,6 +7,13 @@ import android.view.inputmethod.EditorInfo
 import com.geno1024.ai.upermime.core.UnicodeInputEngine
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
+import com.geno1024.ai.upermime.unihan.UnihanRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Android's InputMethodService adapter over [UnicodeInputEngine]. It owns only
@@ -16,6 +23,22 @@ import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
 class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     private val engine = UnicodeInputEngine()
     private var keyboard: UnicodeKeyboardView? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCreate() {
+        super.onCreate()
+        // Index loading is disk I/O; do it once off the main thread so the
+        // first CJK character never stalls the keyboard.
+        scope.launch {
+            withContext(Dispatchers.IO) { UnihanRepository.preload(this@UnicodeImeService) }
+            render()
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 
     override fun onCreateInputView(): View {
         val view = UnicodeKeyboardView(this)
@@ -110,6 +133,6 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     }
 
     private fun render() {
-        keyboard?.render(engine.state())
+        keyboard?.render(engine.state(), UnihanRepository.cachedEntries())
     }
 }

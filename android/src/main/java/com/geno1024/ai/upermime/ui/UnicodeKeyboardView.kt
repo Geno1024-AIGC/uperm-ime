@@ -20,6 +20,8 @@ import com.geno1024.ai.upermime.core.UnicodeInputState
 import com.geno1024.ai.upermime.core.UnicodeMetadata
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import com.geno1024.ai.upermime.core.UnicodeReleaseDates
+import com.geno1024.ai.upermime.core.UnihanData
+import com.geno1024.ai.upermime.core.UnihanEntry
 import kotlin.math.roundToInt
 
 /** The candidate strip and hex keypad, built without any AndroidX dependency. */
@@ -52,8 +54,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     private val rawText = TextView(context)
     private val wheel = CodePointWheelView(context)
 
-    /** Three fixed, left-aligned rows: block, name and Unicode age. */
-    private val detailValues = Array(3) { TextView(context) }
+    /** Fixed left-aligned rows: block, name, Unicode age and optional Han data. */
+    private val detailValues = Array(4) { TextView(context) }
     private lateinit var detailBox: LinearLayout
 
     /** Nav-bar height delivered by insets; included in the total keyboard height. */
@@ -133,7 +135,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
     }
 
-    fun render(state: UnicodeInputState) {
+    fun render(state: UnicodeInputState, unihan: Map<Int, UnihanEntry>? = null) {
         rawText.text = state.raw.ifEmpty { "—" }
         rawText.setTextColor(
             context.getColor(
@@ -142,7 +144,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
         wheel.codePoint = state.codePoint
 
-        // Three fixed rows keep labels at the same x position while typing, so
+        // Fixed rows keep labels at the same x position while typing, so
         // the text never jitters. Their combined height is added to the keyboard
         // so the keys stay the same size and the last row clears the IME bar.
         val error = state.error.takeIf { !state.isEmpty }
@@ -182,6 +184,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                         },
                         metadata.name,
                         age?.let { "Unicode $it" },
+                        unihan?.get(codePoint)?.let(UnihanData::summary),
                     ),
                     R.color.ime_info,
                 )
@@ -222,7 +225,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         return dp(desiredDp + if (detailVisible) detailRowDp * detailLineCount else 0) + navBarBottom
     }
 
-    /** Monospace digits, draggable wheel, and three metadata rows; no hint. */
+    /** Monospace digits, draggable wheel, and fixed metadata rows; no hint. */
     private fun preview(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LayoutParams(
@@ -258,7 +261,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
         visibility = View.GONE
-        arrayOf("Block", "Name", "Unicode").forEachIndexed { index, label ->
+        arrayOf("Block", "Name", "Unicode", "Han").forEachIndexed { index, label ->
             addView(
                 LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL

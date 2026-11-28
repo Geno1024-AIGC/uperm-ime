@@ -39,6 +39,10 @@
             android:name=".ui.UpdateActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.UnihanActivity"
+            android:exported="false" />
+
         <!-- Shares the cached APK with the system installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"
