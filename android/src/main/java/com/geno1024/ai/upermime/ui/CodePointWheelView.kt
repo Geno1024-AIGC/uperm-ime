@@ -5,32 +5,35 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import com.geno1024.ai.upermime.R
 import kotlin.math.abs
-import kotlin.math.round
 
 /**
- * A small horizontal wheel around the current code point. Neighbours are drawn
- * smaller and more transparent the further they are from the centre; dragging
- * snaps to the nearest one and reports it so the digits above can be rewritten.
+ * A horizontally draggable code-point wheel. Every item width of drag advances
+ * one code point and rebases the offset, so a single gesture can scroll through
+ * arbitrarily many characters. Neighbours are drawn smaller and more
+ * transparent the further they are from the centre.
  */
 class CodePointWheelView(context: Context) : View(context) {
     var codePoint: Int? = null
         set(value) {
             field = value
+            // A render may arrive mid-drag; keep the gesture's own anchor.
+            if (!dragging) anchor = value ?: 0
             invalidate()
         }
 
-    /** Called when a neighbour is scrolled into the centre. */
+    /** Called whenever the centred character changes, including during a drag. */
     var onSelect: ((Int) -> Unit)? = null
 
     /** A tap without a drag keeps the old "tap the character to commit" gesture. */
     var onTap: (() -> Unit)? = null
 
-    private val radius = 3
+    private val radius = 4
     private val itemWidth: Float
     private val baseTextSize: Float
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -41,9 +44,11 @@ class CodePointWheelView(context: Context) : View(context) {
     }
     private val foreground = context.getColor(R.color.ime_character)
 
-    private var downX = 0f
-    private var startOffset = 0f
+    /** The code point that sits at `offset == 0` while a gesture is active. */
+    private var anchor = 0
     private var offset = 0f
+    private var lastX = 0f
+    private var downX = 0f
     private var dragging = false
 
     init {
@@ -51,7 +56,7 @@ class CodePointWheelView(context: Context) : View(context) {
         val compact = resources.configuration.screenHeightDp < 600
         itemWidth = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
-            if (compact) 52f else 62f,
+            if (compact) 46f else 54f,
             metrics,
         )
         baseTextSize = TypedValue.applyDimension(
@@ -69,8 +74,11 @@ class CodePointWheelView(context: Context) : View(context) {
         return true
     }
 
+    /** The character currently nearest the centre of the wheel. */
+    private fun centredCodePoint(): Int? = if (dragging) anchor else codePoint
+
     override fun onDraw(canvas: Canvas) {
-        val centre = codePoint
+        val centre = centredCodePoint()
         if (centre == null) {
             paint.color = foreground
             paint.alpha = 70
@@ -82,10 +90,10 @@ class CodePointWheelView(context: Context) : View(context) {
 
         val centreX = width / 2f
         // Draw the far neighbours first so the centre stays on top.
-        for (distanceIndex in radius downTo -radius) {
-            val target = centre + distanceIndex
+        for (index in radius downTo -radius) {
+            val target = centre + index
             if (!isCharacter(target)) continue
-            val shift = distanceIndex * itemWidth + offset
+            val shift = index * itemWidth + offset
             val x = centreX + shift
             if (x < -itemWidth || x > width + itemWidth) continue
 
@@ -109,17 +117,20 @@ class CodePointWheelView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
-                startOffset = offset
+                lastX = event.x
+                anchor = codePoint ?: 0
+                offset = 0f
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - downX
-                if (abs(dx) > touchSlop) dragging = true
+                if (abs(event.x - downX) > touchSlop) dragging = true
                 if (dragging) {
-                    offset = (startOffset + dx).coerceIn(-itemWidth * radius, itemWidth * radius)
+                    offset += event.x - lastX
+                    lastX = event.x
+                    rebase()
                     invalidate()
                 }
                 return true
@@ -129,13 +140,11 @@ class CodePointWheelView(context: Context) : View(context) {
                 if (event.actionMasked == MotionEvent.ACTION_UP && !dragging) {
                     performClick()
                 } else if (dragging) {
-                    val current = codePoint
-                    if (current != null) {
-                        val steps = round(-offset / itemWidth).toInt()
-                        val target = nearestCharacter(current + steps)
-                        if (target != current) onSelect?.invoke(target)
-                    }
+                    // Every step was already reported while scrolling; catch a
+                    // possible remainder and settle the wheel on it.
+                    if (anchor != codePoint) onSelect?.invoke(anchor)
                     offset = 0f
+                    dragging = false
                     invalidate()
                 }
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -146,13 +155,49 @@ class CodePointWheelView(context: Context) : View(context) {
         }
     }
 
-    /** Skips surrogates and out-of-range values, moving away from the block. */
-    private fun nearestCharacter(target: Int): Int {
-        var value = target.coerceIn(0, MAX_CODE_POINT)
-        if (isCharacter(value)) return value
-        val step = if (target > (codePoint ?: 0)) 1 else -1
-        while (!isCharacter(value)) value += step
-        return value
+    /**
+     * Turns whole item widths of drag into code-point steps and subtracts them
+     * from [offset]. The visible character stays exactly where it was, so a
+     * gesture can keep scrolling without ever hitting a three-step limit.
+     */
+    private fun rebase() {
+        while (offset >= itemWidth) {
+            val previous = previousCharacter(anchor)
+            if (previous == anchor) {
+                offset = itemWidth
+                break
+            }
+            anchor = previous
+            offset -= itemWidth
+            stepFeedback()
+        }
+        while (offset <= -itemWidth) {
+            val next = nextCharacter(anchor)
+            if (next == anchor) {
+                offset = -itemWidth
+                break
+            }
+            anchor = next
+            offset += itemWidth
+            stepFeedback()
+        }
+    }
+
+    private fun stepFeedback() {
+        onSelect?.invoke(anchor)
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private fun previousCharacter(value: Int): Int {
+        var candidate = (value - 1).coerceAtLeast(0)
+        while (!isCharacter(candidate) && candidate > 0) candidate--
+        return candidate
+    }
+
+    private fun nextCharacter(value: Int): Int {
+        var candidate = (value + 1).coerceAtMost(MAX_CODE_POINT)
+        while (!isCharacter(candidate) && candidate < MAX_CODE_POINT) candidate++
+        return candidate
     }
 
     private fun isCharacter(candidate: Int): Boolean =
