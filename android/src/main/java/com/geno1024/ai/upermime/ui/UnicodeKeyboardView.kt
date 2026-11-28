@@ -19,6 +19,7 @@ import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.core.UnicodeInputState
 import com.geno1024.ai.upermime.core.UnicodeMetadata
 import com.geno1024.ai.upermime.core.UnicodeParseError
+import com.geno1024.ai.upermime.core.UnicodeReleaseDates
 import kotlin.math.roundToInt
 
 /** The candidate strip and hex keypad, built without any AndroidX dependency. */
@@ -167,6 +168,11 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                 val age = runCatching { UCharacter.getAge(codePoint)?.toString() }
                     .getOrNull()
                     ?.takeIf(String::isNotBlank)
+                    ?.let { version ->
+                        UnicodeReleaseDates.dateOf(version)?.let { date ->
+                            "$version ($date)"
+                        } ?: version
+                    }
                 setDetail(
                     listOf(
                         metadata.block?.let { block ->
