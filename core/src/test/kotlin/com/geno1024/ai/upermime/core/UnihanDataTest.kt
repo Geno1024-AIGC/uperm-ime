@@ -48,6 +48,17 @@ class UnihanDataTest {
         val reread = UnihanData.readIndex(indexFile)
 
         assertEquals(2, index.entries.size)
+        assertTrue(index.fields.containsAll(
+            listOf(
+                "kDefinition",
+                "kMandarin",
+                "kCantonese",
+                "kJapaneseKun",
+                "kTotalStrokes",
+                "kRSUnicode",
+                "kSemanticVariant",
+            ),
+        ))
         assertEquals("central; center, middle", index.entries.getValue(0x4E2D).definition)
         assertEquals("zhōng zhòng", index.entries.getValue(0x4E2D).mandarin)
         assertEquals("zung1", index.entries.getValue(0x4E2D).cantonese)
@@ -77,6 +88,14 @@ class UnihanDataTest {
         )
         assertEquals(emptyList<UnihanHit>(), index.search("  "))
         assertEquals(index.search("zhong"), reread.search("zhong"))
+
+        assertEquals(
+            listOf(UnihanHit(0x4E2D, "kJapaneseKun", "なか")),
+            index.search("なか", "kJapaneseKun"),
+        )
+        assertEquals(emptyList<UnihanHit>(), index.search("なか", "kMandarin"))
+        assertEquals(index.search("central"), index.search("central", "kdefinition"))
+        assertEquals(index.search("central", "kDefinition"), reread.search("central", "kDefinition"))
 
         zip.delete()
         indexFile.delete()

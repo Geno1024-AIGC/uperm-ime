@@ -88,10 +88,11 @@
 
     <string name="search_open">Unihan 查找</string>
     <string name="search_title">Unihan 查找</string>
-    <string name="search_hint">输入任意 Unihan 字段内容（全部 99 个字段）</string>
+    <string name="search_hint">输入字段内容；上方选字段名可筛选</string>
     <string name="search_no_data">还没有本机 Unihan 数据，先下载后才能查找。</string>
     <string name="search_go_download">去下载</string>
     <string name="search_count">%1$d 条字段结果 · 点选后回到输入框即可上屏</string>
     <string name="search_hit">%1$s  %2$s\n%3$s: %4$s</string>
     <string name="search_selected">已选中，回到输入框后点「上屏」即可</string>
+    <string name="search_field_all">全部字段</string>
 </resources>

@@ -7,11 +7,13 @@ import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -28,6 +30,7 @@ class UnihanSearchActivity : ComponentActivity() {
     private lateinit var root: LinearLayout
     private var readyIndex: UnihanIndex? = null
     private var queryEdit: EditText? = null
+    private var fieldSpinner: Spinner? = null
     private var countText: TextView? = null
     private var resultAdapter: ResultAdapter? = null
 
@@ -92,6 +95,7 @@ class UnihanSearchActivity : ComponentActivity() {
     private fun resetReadyViews() {
         readyIndex = null
         queryEdit = null
+        fieldSpinner = null
         countText = null
         resultAdapter = null
     }
@@ -100,6 +104,18 @@ class UnihanSearchActivity : ComponentActivity() {
         readyIndex = index
         root.removeAllViews()
 
+        fieldSpinner = Spinner(this).apply {
+            val labels = listOf(getString(R.string.search_field_all)) + index.fields
+            adapter = ArrayAdapter(
+                this@UnihanSearchActivity,
+                android.R.layout.simple_spinner_item,
+                labels,
+            ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) = doSearch()
+                override fun onNothingSelected(parent: AdapterView<*>) = Unit
+            }
+        }
         queryEdit = EditText(this).apply {
             hint = getString(R.string.search_hint)
             isSingleLine = true
@@ -129,13 +145,16 @@ class UnihanSearchActivity : ComponentActivity() {
             finish()
         }
 
+        root.addView(fieldSpinner)
         root.addView(queryEdit)
         root.addView(countText)
         root.addView(list)
     }
 
     private fun doSearch() {
-        viewModel.search(queryEdit?.text?.toString().orEmpty())
+        val position = fieldSpinner?.selectedItemPosition ?: 0
+        val field = if (position <= 0) null else readyIndex?.fields?.getOrNull(position - 1)
+        viewModel.search(queryEdit?.text?.toString().orEmpty(), field)
     }
 
     private fun dp(value: Int): Int =

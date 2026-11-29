@@ -52,11 +52,11 @@ class UnihanSearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun search(query: String) {
+    fun search(query: String, field: String? = null) {
         val loaded = index ?: return
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            val results = withContext(Dispatchers.Default) { loaded.search(query) }
+            val results = withContext(Dispatchers.Default) { loaded.search(query, field) }
             _state.value = UnihanSearchState.Ready(loaded, results, query)
         }
     }

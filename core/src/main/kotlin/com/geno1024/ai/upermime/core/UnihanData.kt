@@ -5,6 +5,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.text.Normalizer
 import java.util.TreeMap
+import java.util.TreeSet
 import java.util.zip.ZipFile
 
 /** Five fields used by the compact `Han` row on the keyboard. */
@@ -30,15 +31,20 @@ data class UnihanHit(
  */
 class UnihanIndex internal constructor(
     val entries: Map<Int, UnihanEntry>,
+    val fields: List<String>,
     private val records: Map<Int, String>,
     private val folded: Map<Int, String>,
 ) {
     private val codePoints = records.keys.sorted().toIntArray()
 
-    /** Searches values in every Unihan field; results are ordered by code point. */
-    fun search(query: String): List<UnihanHit> {
+    /**
+     * Searches values in every Unihan field, or only in [field] when given.
+     * Results are ordered by code point; every hit keeps its field name.
+     */
+    fun search(query: String, field: String? = null): List<UnihanHit> {
         val needle = UnihanData.fold(query).trim()
         if (needle.isEmpty()) return emptyList()
+        val onlyField = field?.takeIf(String::isNotBlank)
         val result = ArrayList<UnihanHit>()
         for (codePoint in codePoints) {
             val foldedBlob = folded[codePoint] ?: continue
@@ -50,9 +56,11 @@ class UnihanIndex internal constructor(
                 val pair = rawParts[index]
                 val equals = pair.indexOf('=')
                 if (equals <= 0) continue
+                val hitField = pair.substring(0, equals)
+                if (onlyField != null && !hitField.equals(onlyField, ignoreCase = true)) continue
                 result += UnihanHit(
                     codePoint = codePoint,
-                    field = pair.substring(0, equals),
+                    field = hitField,
                     value = pair.substring(equals + 1),
                 )
             }
@@ -112,6 +120,7 @@ object UnihanData {
         val entries = HashMap<Int, UnihanEntry>(110_000)
         val records = HashMap<Int, String>(110_000)
         val folded = HashMap<Int, String>(110_000)
+        val fieldNames = TreeSet<String>()
         index.bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach { line ->
                 if (line.isBlank()) return@forEach
@@ -120,10 +129,10 @@ object UnihanData {
                 val codePoint = parts[0].toIntOrNull(16) ?: return@forEach
                 records[codePoint] = parts[1]
                 folded[codePoint] = parts[2]
-                entries[codePoint] = entryOf(parts[1])
+                entries[codePoint] = entryOf(parts[1], fieldNames)
             }
         }
-        return UnihanIndex(entries, records, folded)
+        return UnihanIndex(entries, fieldNames.toList(), records, folded)
     }
 
     private fun parseLine(
@@ -157,7 +166,7 @@ object UnihanData {
         target.append(value)
     }
 
-    private fun entryOf(record: String): UnihanEntry {
+    private fun entryOf(record: String, fieldNames: MutableSet<String>): UnihanEntry {
         var definition = ""
         var mandarin = ""
         var cantonese = ""
@@ -168,6 +177,7 @@ object UnihanData {
             if (equals <= 0) return@forEach
             val field = pair.substring(0, equals)
             val value = pair.substring(equals + 1)
+            fieldNames.add(field)
             when (field) {
                 "kDefinition" -> definition = joinValue(definition, value)
                 "kMandarin" -> mandarin = joinValue(mandarin, value)
