@@ -37,6 +37,7 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
     val state: LiveData<CharacterInfoState> = _state
 
     private var unihanInstalled = false
+    private var pendingInput: String? = null
 
     init {
         viewModelScope.launch {
@@ -48,11 +49,18 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { UnihanRepository.preload(getApplication()) }
             }
             _state.value = CharacterInfoState.Ready(unihanInstalled = installed)
+            pendingInput?.let { input ->
+                pendingInput = null
+                lookup(input)
+            }
         }
     }
 
     fun lookup(input: String) {
-        val current = _state.value as? CharacterInfoState.Ready ?: return
+        val current = _state.value as? CharacterInfoState.Ready ?: run {
+            pendingInput = input
+            return
+        }
         when (val parsed = UnicodeParser.parseAny(input)) {
             is UnicodeParseResult.Failure -> _state.value = current.copy(
                 parseError = parsed.error,

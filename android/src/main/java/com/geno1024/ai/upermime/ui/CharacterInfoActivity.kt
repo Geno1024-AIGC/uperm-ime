@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,16 +18,21 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.character.CharacterInfoState
 import com.geno1024.ai.upermime.character.CharacterInfoViewModel
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Direct character/code-point lookup with every Unihan field shown. */
 class CharacterInfoActivity : ComponentActivity() {
     companion object {
         const val EXTRA_CODE_POINT = "codePoint"
+        private const val LOOKUP_DELAY_MS = 120L
     }
 
     private lateinit var viewModel: CharacterInfoViewModel
@@ -40,7 +47,7 @@ class CharacterInfoActivity : ComponentActivity() {
     private lateinit var favorite: Button
     private lateinit var handoff: Button
 
-    private var pendingLookup = false
+    private var lookupJob: Job? = null
     private var currentCodePoint: Int? = null
     private var currentCharacter: String? = null
     private var currentHex: String? = null
@@ -61,10 +68,18 @@ class CharacterInfoActivity : ComponentActivity() {
         input = EditText(this).apply {
             hint = getString(R.string.info_hint)
             isSingleLine = true
-        }
-        val lookup = Button(this).apply {
-            text = getString(R.string.info_lookup)
-            setOnClickListener { viewModel.lookup(input.text.toString()) }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    val text = s?.toString().orEmpty()
+                    lookupJob?.cancel()
+                    lookupJob = lifecycleScope.launch {
+                        delay(LOOKUP_DELAY_MS)
+                        viewModel.lookup(text)
+                    }
+                }
+            })
         }
         message = TextView(this).apply {
             textSize = 14f
@@ -97,7 +112,6 @@ class CharacterInfoActivity : ComponentActivity() {
         }
 
         root.addView(input)
-        root.addView(lookup)
         root.addView(message)
         root.addView(header)
         root.addView(unicodeLines)
@@ -111,7 +125,6 @@ class CharacterInfoActivity : ComponentActivity() {
         val initial = intent.getIntExtra(EXTRA_CODE_POINT, -1)
         if (initial in 0..0x10FFFF && initial !in 0xD800..0xDFFF) {
             input.setText(hex(initial))
-            pendingLookup = true
         }
 
         viewModel.state.observe(this) { render(it) }
@@ -125,11 +138,6 @@ class CharacterInfoActivity : ComponentActivity() {
             }
 
             is CharacterInfoState.Ready -> {
-                if (pendingLookup) {
-                    pendingLookup = false
-                    viewModel.lookup(input.text.toString())
-                    return
-                }
                 setActionsEnabled(state.codePoint != null)
                 currentCodePoint = state.codePoint
                 currentCharacter = state.character
