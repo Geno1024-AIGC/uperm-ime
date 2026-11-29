@@ -5,9 +5,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
 import android.os.Bundle
 import android.text.Editable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextWatcher
+import android.text.style.LineBackgroundSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -162,7 +168,19 @@ class CharacterInfoActivity : ComponentActivity() {
                 state.fields.forEach { field ->
                     fields.addView(
                         TextView(this).apply {
-                            text = getString(R.string.info_field, field.field, field.value)
+                            text = SpannableString(
+                                getString(R.string.info_field, field.field, field.value),
+                            ).apply {
+                                setSpan(
+                                    DottedUnderlineSpan(
+                                        this@CharacterInfoActivity,
+                                        resources.displayMetrics.density,
+                                    ),
+                                    0,
+                                    length,
+                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                                )
+                            }
                             textSize = 14f
                             setTextColor(context.getColor(R.color.search_result_text))
                             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -260,4 +278,49 @@ class CharacterInfoActivity : ComponentActivity() {
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    /** Dotted underline under each wrapped line of a tappable field row. */
+    private class DottedUnderlineSpan(
+        private val context: Context,
+        private val density: Float,
+    ) : LineBackgroundSpan {
+        override fun drawBackground(
+            canvas: Canvas,
+            paint: Paint,
+            left: Int,
+            right: Int,
+            top: Int,
+            baseline: Int,
+            bottom: Int,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            lineNumber: Int,
+        ) {
+            val endX = (left + paint.measureText(text.subSequence(start, end).toString()))
+                .coerceAtMost(right.toFloat())
+            if (endX <= left) return
+
+            val color = paint.color
+            val alpha = paint.alpha
+            val style = paint.style
+            val strokeWidth = paint.strokeWidth
+            val pathEffect = paint.pathEffect
+            try {
+                paint.color = context.getColor(R.color.search_result_text)
+                paint.alpha = 120
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = maxOf(1f, density)
+                paint.pathEffect = DashPathEffect(floatArrayOf(2f * density, 2f * density), 0f)
+                val y = (baseline + 2f * density).coerceAtMost(bottom - density)
+                canvas.drawLine(left.toFloat(), y, endX, y, paint)
+            } finally {
+                paint.pathEffect = pathEffect
+                paint.strokeWidth = strokeWidth
+                paint.style = style
+                paint.alpha = alpha
+                paint.color = color
+            }
+        }
+    }
 }
