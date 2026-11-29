@@ -12,7 +12,10 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.TextWatcher
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
 import android.text.style.LineBackgroundSpan
 import android.view.Gravity
 import android.view.View
@@ -29,10 +32,14 @@ import androidx.lifecycle.lifecycleScope
 import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.character.CharacterInfoState
 import com.geno1024.ai.upermime.character.CharacterInfoViewModel
+import com.geno1024.ai.upermime.core.CodePointLinks
+import com.geno1024.ai.upermime.core.CodePointRef
 import com.geno1024.ai.upermime.core.IrgSources
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import com.geno1024.ai.upermime.core.UnihanFieldValue
 import com.geno1024.ai.upermime.core.UnihanFields
+import com.geno1024.ai.upermime.core.UnihanVariants
+import com.geno1024.ai.upermime.core.VariantLink
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,10 +53,13 @@ class CharacterInfoActivity : ComponentActivity() {
     }
 
     private lateinit var viewModel: CharacterInfoViewModel
+    private lateinit var scroll: ScrollView
     private lateinit var input: EditText
     private lateinit var message: TextView
     private lateinit var header: TextView
     private lateinit var unicodeLines: TextView
+    private lateinit var variantsTitle: TextView
+    private lateinit var variants: LinearLayout
     private lateinit var fieldsTitle: TextView
     private lateinit var fields: LinearLayout
     private lateinit var copyChar: Button
@@ -71,7 +81,7 @@ class CharacterInfoActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(24))
         }
-        val scroll = ScrollView(this).apply { addView(root) }
+        scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
         scroll.applySystemBarInsets()
 
@@ -106,6 +116,13 @@ class CharacterInfoActivity : ComponentActivity() {
             setTextColor(context.getColor(R.color.search_result_text))
             setPadding(0, 0, 0, dp(12))
         }
+        variantsTitle = TextView(this).apply {
+            text = getString(R.string.info_variants_title)
+            textSize = 16f
+            setTextColor(context.getColor(R.color.search_result_text))
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        variants = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fieldsTitle = TextView(this).apply {
             textSize = 16f
             setTextColor(context.getColor(R.color.search_result_text))
@@ -125,6 +142,8 @@ class CharacterInfoActivity : ComponentActivity() {
         root.addView(message)
         root.addView(header)
         root.addView(unicodeLines)
+        root.addView(variantsTitle)
+        root.addView(variants)
         root.addView(fieldsTitle)
         root.addView(fields)
         root.addView(copyChar)
@@ -164,24 +183,40 @@ class CharacterInfoActivity : ComponentActivity() {
                     state.name.orEmpty(),
                     state.age.orEmpty(),
                 )
+                variantsTitle.visibility =
+                    if (state.variants.isEmpty()) View.GONE else View.VISIBLE
+                variants.visibility = variantsTitle.visibility
+                variants.removeAllViews()
+                state.variants.forEach { link ->
+                    variants.addView(
+                        TextView(this).apply {
+                            text = variantText(link)
+                            movementMethod = LinkMovementMethod.getInstance()
+                            linksClickable = true
+                            textSize = 14f
+                            setTextColor(context.getColor(R.color.search_result_text))
+                            setPadding(dp(4), dp(2), dp(4), dp(2))
+                        },
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ),
+                    )
+                }
                 fieldsTitle.text = getString(R.string.info_fields_title, state.fields.size)
                 fields.removeAllViews()
                 state.fields.forEach { field ->
+                    val refs = if (UnihanVariants.labelFor(field.field) != null) {
+                        CodePointLinks.find(field.value)
+                    } else {
+                        emptyList()
+                    }
                     fields.addView(
                         TextView(this).apply {
-                            text = SpannableString(
-                                getString(R.string.info_field, field.field, field.value),
-                            ).apply {
-                                setSpan(
-                                    DottedUnderlineSpan(
-                                        this@CharacterInfoActivity,
-                                        resources.displayMetrics.density,
-                                        field.field.length,
-                                    ),
-                                    0,
-                                    length,
-                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                                )
+                            text = fieldText(field, refs)
+                            if (refs.isNotEmpty()) {
+                                movementMethod = LinkMovementMethod.getInstance()
+                                linksClickable = true
                             }
                             textSize = 14f
                             setTextColor(context.getColor(R.color.search_result_text))
@@ -206,6 +241,63 @@ class CharacterInfoActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    private fun fieldText(field: UnihanFieldValue, refs: List<CodePointRef>): SpannableString {
+        val text = SpannableString(getString(R.string.info_field, field.field, field.value))
+        text.setSpan(
+            DottedUnderlineSpan(
+                this,
+                resources.displayMetrics.density,
+                field.field.length,
+            ),
+            0,
+            text.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        val valueStart = text.length - field.value.length
+        refs.forEach { ref ->
+            val start = valueStart + ref.start
+            text.setSpan(
+                CodePointSpan(ref.codePoint),
+                start,
+                start + ref.end - ref.start,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        return text
+    }
+
+    private fun variantText(link: VariantLink): SpannableString =
+        SpannableString(
+            getString(
+                R.string.info_variant_link,
+                link.label,
+                hex(link.codePoint),
+                String(Character.toChars(link.codePoint)),
+            ),
+        ).apply {
+            setSpan(CodePointSpan(link.codePoint), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
+    private fun openCodePoint(codePoint: Int) {
+        if (codePoint !in 0..0x10FFFF || codePoint in 0xD800..0xDFFF) return
+        val value = hex(codePoint)
+        input.setText(value)
+        input.setSelection(value.length)
+        lookupJob?.cancel()
+        viewModel.lookup(value)
+        scroll.smoothScrollTo(0, 0)
+    }
+
+    private inner class CodePointSpan(private val codePoint: Int) : ClickableSpan() {
+        override fun onClick(widget: View) = openCodePoint(codePoint)
+
+        override fun updateDrawState(ds: TextPaint) {
+            super.updateDrawState(ds)
+            ds.color = getColor(R.color.info_link)
+            ds.isUnderlineText = true
         }
     }
 

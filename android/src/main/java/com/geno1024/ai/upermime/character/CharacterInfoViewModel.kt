@@ -12,6 +12,8 @@ import com.geno1024.ai.upermime.core.UnicodeParseResult
 import com.geno1024.ai.upermime.core.UnicodeParser
 import com.geno1024.ai.upermime.core.UnicodeReleaseDates
 import com.geno1024.ai.upermime.core.UnihanFieldValue
+import com.geno1024.ai.upermime.core.UnihanVariants
+import com.geno1024.ai.upermime.core.VariantLink
 import com.geno1024.ai.upermime.unihan.UnihanRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,6 +30,7 @@ sealed interface CharacterInfoState {
         val name: String? = null,
         val age: String? = null,
         val fields: List<UnihanFieldValue> = emptyList(),
+        val variants: List<VariantLink> = emptyList(),
         val unihanInstalled: Boolean = false,
     ) : CharacterInfoState
 }
@@ -70,11 +73,13 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
                 name = null,
                 age = null,
                 fields = emptyList(),
+                variants = emptyList(),
             )
 
             is UnicodeParseResult.Success -> {
                 val codePoint = parsed.codePoint
                 val metadata = UnicodeMetadata.of(codePoint)
+                val fields = UnihanRepository.cachedIndex()?.fieldsFor(codePoint).orEmpty()
                 _state.value = CharacterInfoState.Ready(
                     codePoint = codePoint,
                     character = parsed.character,
@@ -85,7 +90,8 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     name = metadata.name,
                     age = ageOf(codePoint),
-                    fields = UnihanRepository.cachedIndex()?.fieldsFor(codePoint).orEmpty(),
+                    fields = fields,
+                    variants = UnihanVariants.from(fields),
                     unihanInstalled = unihanInstalled,
                 )
             }
