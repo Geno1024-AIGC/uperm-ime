@@ -1,10 +1,17 @@
 package com.geno1024.ai.upermime.ime
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.Toast
+import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.core.CodePointShortcuts
 import com.geno1024.ai.upermime.core.UnicodeInputEngine
+import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
 import com.geno1024.ai.upermime.unihan.UnihanRepository
@@ -24,9 +31,13 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     private val engine = UnicodeInputEngine()
     private var keyboard: UnicodeKeyboardView? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var preferences: CodePointPreferences
+    private lateinit var shortcuts: CodePointShortcuts
 
     override fun onCreate() {
         super.onCreate()
+        preferences = CodePointPreferences(this)
+        shortcuts = preferences.load()
         // Index loading is disk I/O; do it once off the main thread so the
         // first CJK character never stalls the keyboard.
         scope.launch {
@@ -96,6 +107,18 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
 
             KeyAction.Commit -> commitSpaceOrCharacter()
             KeyAction.Enter -> commitBeforeEnter()
+            KeyAction.QuickPanel -> keyboard?.toggleQuickPanel()
+            KeyAction.ShowActions -> keyboard?.showQuickActions()
+            KeyAction.ShowRecent -> keyboard?.showRecent()
+            KeyAction.ShowFavorites -> keyboard?.showFavorites()
+            KeyAction.Paste -> pasteFromClipboard()
+            KeyAction.CopyCodePoint -> copyCodePoint()
+            KeyAction.ToggleFavorite -> toggleFavorite()
+            is KeyAction.SelectCodePoint -> {
+                engine.setCodePoint(action.codePoint)
+                remember(action.codePoint)
+                keyboard?.closeQuickPanel()
+            }
         }
         render()
     }
@@ -122,9 +145,72 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     }
 
     private fun commitText(text: String) {
+        engine.state().codePoint?.let(::remember)
         currentInputConnection?.commitText(text, 1)
         engine.clear()
     }
+
+    private fun pasteFromClipboard() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = clipboard.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.text
+            ?.toString()
+            .orEmpty()
+        if (text.isEmpty()) {
+            toast(R.string.quick_clipboard_empty)
+            return
+        }
+        val codePoint = text.codePointAt(0)
+        if (codePoint !in 0..0x10FFFF || codePoint in 0xD800..0xDFFF) {
+            toast(R.string.quick_clipboard_invalid)
+            return
+        }
+        engine.setCodePoint(codePoint)
+        remember(codePoint)
+    }
+
+    private fun copyCodePoint() {
+        val state = engine.state()
+        if (!state.canCommit) {
+            toast(R.string.quick_copy_no_codepoint)
+            return
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Unicode code point", state.raw))
+        toast(getString(R.string.quick_copied, state.raw))
+    }
+
+    private fun toggleFavorite() {
+        val codePoint = engine.state().codePoint
+        if (codePoint == null) {
+            toast(R.string.quick_copy_no_codepoint)
+            return
+        }
+        val added = shortcuts.toggleFavorite(codePoint)
+        preferences.save(shortcuts)
+        toast(
+            getString(
+                if (added) R.string.quick_favorite_added else R.string.quick_favorite_removed,
+                hex(codePoint),
+            ),
+        )
+    }
+
+    private fun remember(codePoint: Int) {
+        shortcuts.record(codePoint)
+        preferences.save(shortcuts)
+    }
+
+    private fun hex(codePoint: Int): String =
+        codePoint.toString(16).uppercase().padStart(4, '0')
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toast(resId: Int) = toast(getString(resId))
 
     private fun sendKey(keyCode: Int) {
         val connection = currentInputConnection ?: return
@@ -133,6 +219,6 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     }
 
     private fun render() {
-        keyboard?.render(engine.state(), UnihanRepository.cachedEntries())
+        keyboard?.render(engine.state(), UnihanRepository.cachedEntries(), shortcuts)
     }
 }

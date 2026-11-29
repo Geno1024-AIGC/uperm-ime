@@ -12,10 +12,12 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.core.CodePointShortcuts
 import com.geno1024.ai.upermime.core.UnicodeInputState
 import com.geno1024.ai.upermime.core.UnicodeMetadata
 import com.geno1024.ai.upermime.core.UnicodeParseError
@@ -41,6 +43,22 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
         /** The wheel scrolled a neighbour into the centre. */
         data class SetCodePoint(val codePoint: Int) : KeyAction
+
+        data object QuickPanel : KeyAction
+
+        data object ShowActions : KeyAction
+
+        data object ShowRecent : KeyAction
+
+        data object ShowFavorites : KeyAction
+
+        data object Paste : KeyAction
+
+        data object CopyCodePoint : KeyAction
+
+        data object ToggleFavorite : KeyAction
+
+        data class SelectCodePoint(val codePoint: Int) : KeyAction
     }
 
     fun interface Listener {
@@ -57,6 +75,15 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     /** Fixed left-aligned rows: block, name, Unicode age and optional Han data. */
     private val detailValues = Array(4) { TextView(context) }
     private lateinit var detailBox: LinearLayout
+
+    private var shortcuts = CodePointShortcuts()
+    private var currentCodePoint: Int? = null
+
+    private enum class QuickMode { ACTIONS, RECENT, FAVORITES }
+
+    private var quickMode: QuickMode? = null
+    private lateinit var quickPanel: HorizontalScrollView
+    private val quickRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
     /** Nav-bar height delivered by insets; included in the total keyboard height. */
     private var navBarBottom = 0
@@ -135,7 +162,13 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         )
     }
 
-    fun render(state: UnicodeInputState, unihan: Map<Int, UnihanEntry>? = null) {
+    fun render(
+        state: UnicodeInputState,
+        unihan: Map<Int, UnihanEntry>? = null,
+        shortcuts: CodePointShortcuts? = null,
+    ) {
+        if (shortcuts != null) this.shortcuts = shortcuts
+        currentCodePoint = state.codePoint
         rawText.text = state.raw.ifEmpty { "—" }
         rawText.setTextColor(
             context.getColor(
@@ -192,7 +225,109 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
             else -> setDetail(emptyList(), R.color.ime_info)
         }
+        renderQuickPanel()
     }
+
+    fun toggleQuickPanel() {
+        quickMode = if (quickMode == null) QuickMode.ACTIONS else null
+        applyQuickPanelVisibility()
+    }
+
+    fun showQuickActions() {
+        quickMode = QuickMode.ACTIONS
+        applyQuickPanelVisibility()
+    }
+
+    fun showRecent() {
+        quickMode = QuickMode.RECENT
+        applyQuickPanelVisibility()
+    }
+
+    fun showFavorites() {
+        quickMode = QuickMode.FAVORITES
+        applyQuickPanelVisibility()
+    }
+
+    fun closeQuickPanel() {
+        quickMode = null
+        applyQuickPanelVisibility()
+    }
+
+    private fun applyQuickPanelVisibility() {
+        quickPanel.visibility = if (quickMode == null) View.GONE else View.VISIBLE
+        layoutParams?.height = keyboardHeightPx()
+        requestLayout()
+    }
+
+    private fun renderQuickPanel() {
+        val mode = quickMode ?: return
+        quickRow.removeAllViews()
+        when (mode) {
+            QuickMode.ACTIONS -> {
+                quickChip(getString(R.string.quick_paste), KeyAction.Paste)
+                quickChip(
+                    getString(R.string.quick_copy),
+                    KeyAction.CopyCodePoint,
+                    currentCodePoint != null,
+                )
+                val favorite = currentCodePoint?.let(shortcuts::isFavorite) == true
+                quickChip(
+                    getString(if (favorite) R.string.quick_unfavorite else R.string.quick_favorite),
+                    KeyAction.ToggleFavorite,
+                    currentCodePoint != null,
+                )
+                quickChip(getString(R.string.quick_recent), KeyAction.ShowRecent)
+                quickChip(getString(R.string.quick_favorites), KeyAction.ShowFavorites)
+                quickChip(getString(R.string.quick_close), KeyAction.QuickPanel)
+            }
+
+            QuickMode.RECENT -> {
+                quickChip(getString(R.string.quick_back), KeyAction.ShowActions)
+                val items = shortcuts.recents()
+                if (items.isEmpty()) {
+                    quickChip(getString(R.string.quick_empty), enabled = false)
+                } else {
+                    items.forEach { quickChip(shortcutLabel(it), KeyAction.SelectCodePoint(it)) }
+                }
+            }
+
+            QuickMode.FAVORITES -> {
+                quickChip(getString(R.string.quick_back), KeyAction.ShowActions)
+                val items = shortcuts.favorites()
+                if (items.isEmpty()) {
+                    quickChip(getString(R.string.quick_empty), enabled = false)
+                } else {
+                    items.forEach { quickChip(shortcutLabel(it), KeyAction.SelectCodePoint(it)) }
+                }
+            }
+        }
+    }
+
+    private fun quickChip(label: String, action: KeyAction? = null, enabled: Boolean = true) {
+        quickRow.addView(
+            TextView(context).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11f else 12f)
+                setTextColor(context.getColor(R.color.ime_key_text))
+                setBackgroundResource(R.drawable.key_background)
+                gravity = Gravity.CENTER
+                setPadding(dp(8), 0, dp(8), 0)
+                isEnabled = enabled
+                isClickable = enabled && action != null
+                alpha = if (enabled) 1f else 0.4f
+                if (enabled && action != null) {
+                    setOnClickListener { listener?.onKey(action) }
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                ).apply { setMargins(0, 0, dp(6), 0) }
+            },
+        )
+    }
+
+    private fun shortcutLabel(codePoint: Int): String =
+        "${String(Character.toChars(codePoint))} ${hex(codePoint)}"
 
     private fun setDetail(values: List<String?>, colorRes: Int) {
         detailValues.forEachIndexed { index, view ->
@@ -222,10 +357,11 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         } else {
             (screenDp * 0.38f).toInt().coerceIn(240, 320)
         }
-        return dp(desiredDp + if (detailVisible) detailRowDp * detailLineCount else 0) + navBarBottom
+        val quickDp = if (quickMode == null) 0 else if (compact) 34 else 38
+        return dp(desiredDp + quickDp + if (detailVisible) detailRowDp * detailLineCount else 0) + navBarBottom
     }
 
-    /** Monospace digits, draggable wheel, and fixed metadata rows; no hint. */
+    /** Monospace digits, draggable wheel, quick panel and fixed metadata rows. */
     private fun preview(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LayoutParams(
@@ -249,6 +385,25 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
             dp(if (compact) 52 else 72),
         )
         addView(wheel)
+
+        quickPanel = HorizontalScrollView(context).apply {
+            layoutParams = LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(if (compact) 34 else 38),
+            )
+            visibility = View.GONE
+            isHorizontalScrollBarEnabled = false
+            setPadding(dp(6), 0, dp(6), 0)
+            addView(
+                quickRow.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                    )
+                },
+            )
+        }
+        addView(quickPanel)
 
         detailBox = buildDetailBox()
         addView(detailBox)
@@ -306,7 +461,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
-                addView(row(uKey(), hexKey(), backslashUKey(), clearKey(), backspaceKey()))
+                addView(row(uKey(), hexKey(), backslashUKey(), clearKey(), backspaceKey(), quickKey()))
                 addView(row(hexKey('0'), hexKey('1'), hexKey('2'), hexKey('3')))
                 addView(row(hexKey('4'), hexKey('5'), hexKey('6'), hexKey('7')))
                 addView(row(hexKey('8'), hexKey('9'), hexKey('A'), hexKey('B')))
@@ -355,6 +510,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     private fun clearKey() = Key(getString(R.string.ime_clear), KeyAction.Clear)
 
     private fun backspaceKey() = Key(getString(R.string.ime_backspace), KeyAction.Backspace)
+
+    private fun quickKey() = Key(getString(R.string.ime_quick), KeyAction.QuickPanel)
 
     private fun hexKey(digit: Char) = Key(digit.toString(), KeyAction.Hex(digit))
 

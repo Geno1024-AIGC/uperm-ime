@@ -66,4 +66,21 @@
     <string name="unihan_error_read">处理 Unihan 数据失败，请重试。</string>
     <string name="unihan_error_detail">本机数据保持原状，可重试或更换网络后重试。</string>
     <string name="unihan_retry">重试下载</string>
+
+    <string name="ime_quick">快捷</string>
+    <string name="quick_paste">粘贴字符</string>
+    <string name="quick_copy">复制码点</string>
+    <string name="quick_favorite">收藏</string>
+    <string name="quick_unfavorite">取消收藏</string>
+    <string name="quick_recent">最近</string>
+    <string name="quick_favorites">我的</string>
+    <string name="quick_close">关闭</string>
+    <string name="quick_back">返回</string>
+    <string name="quick_empty">暂无</string>
+    <string name="quick_clipboard_empty">剪贴板没有文本</string>
+    <string name="quick_clipboard_invalid">剪贴板首字符不是有效码点</string>
+    <string name="quick_copy_no_codepoint">还没有可复制的有效码点</string>
+    <string name="quick_copied">已复制 %1$s</string>
+    <string name="quick_favorite_added">已收藏 %1$s</string>
+    <string name="quick_favorite_removed">已取消收藏 %1$s</string>
 </resources>
