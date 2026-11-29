@@ -14,8 +14,26 @@ class CodePointPreferences(context: Context) {
         prefs.edit { putString(KEY, shortcuts.serialize()) }
     }
 
+    /** One-shot hand-off from the search page to the next input view. */
+    var pendingCodePoint: Int?
+        get() = prefs.getString(KEY_PENDING, null)?.toIntOrNull(16)
+        set(value) = prefs.edit {
+            if (value == null) {
+                remove(KEY_PENDING)
+            } else {
+                putString(KEY_PENDING, value.toString(16).uppercase())
+            }
+        }
+
+    fun consumePendingCodePoint(): Int? {
+        val value = pendingCodePoint
+        if (value != null) pendingCodePoint = null
+        return value
+    }
+
     private companion object {
         const val NAME = "uperm-ime-shortcuts"
         const val KEY = "codePoints"
+        const val KEY_PENDING = "pendingCodePoint"
     }
 }

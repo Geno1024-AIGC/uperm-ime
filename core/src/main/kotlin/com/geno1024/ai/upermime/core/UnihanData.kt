@@ -3,7 +3,17 @@ package com.geno1024.ai.upermime.core
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.text.Normalizer
 import java.util.zip.ZipFile
+
+enum class UnihanSearchField {
+    ALL,
+    DEFINITION,
+    MANDARIN,
+    CANTONESE,
+    RADICAL,
+    STROKES,
+}
 
 /** The small subset of Unihan fields this keyboard actually shows. */
 data class UnihanEntry(
@@ -139,4 +149,84 @@ object UnihanData {
         entry.strokes.takeIf(String::isNotBlank)?.let { add("$it strokes") }
         radicalDisplay(entry.radical).takeIf(String::isNotBlank)?.let(::add)
     }.joinToString(" · ")
+
+    /** Convenience for one-off searches; repeated queries should use [SearchIndex]. */
+    fun search(
+        entries: Map<Int, UnihanEntry>,
+        query: String,
+        field: UnihanSearchField = UnihanSearchField.ALL,
+    ): List<Int> = buildSearchIndex(entries).search(query, field)
+
+    fun buildSearchIndex(entries: Map<Int, UnihanEntry>): SearchIndex = SearchIndex(entries)
+
+    /**
+     * Case- and tone-insensitive search over the compact index. Pinyin is folded
+     * from `zhōng` to `zhong`; radicals accept either `2.3` or the rendered `⼁+3`.
+     * Folded strings are precomputed once so typing in the search box stays fast.
+     */
+    class SearchIndex internal constructor(private val entries: Map<Int, UnihanEntry>) {
+        private val folded = HashMap<Int, Folded>(entries.size).also { target ->
+            entries.forEach { (codePoint, entry) ->
+                target[codePoint] = Folded(
+                    definition = fold(entry.definition),
+                    mandarin = fold(entry.mandarin),
+                    cantonese = fold(entry.cantonese),
+                    strokes = fold(entry.strokes),
+                    radical = fold(entry.radical),
+                    radicalDisplay = fold(radicalDisplay(entry.radical)),
+                )
+            }
+        }
+
+        /** Results are sorted by code point; the caller decides how many to show. */
+        fun search(
+            query: String,
+            field: UnihanSearchField = UnihanSearchField.ALL,
+        ): List<Int> {
+            val needle = fold(query).trim()
+            if (needle.isEmpty()) return emptyList()
+            return entries.keys.asSequence()
+                .filter { codePoint -> matches(folded.getValue(codePoint), needle, field) }
+                .sorted()
+                .toList()
+        }
+
+        private fun matches(
+            value: Folded,
+            needle: String,
+            field: UnihanSearchField,
+        ): Boolean = when (field) {
+            UnihanSearchField.ALL -> listOf(
+                value.definition,
+                value.mandarin,
+                value.cantonese,
+                value.strokes,
+                value.radicalDisplay,
+            ).any { it.contains(needle) }
+
+            UnihanSearchField.DEFINITION -> value.definition.contains(needle)
+            UnihanSearchField.MANDARIN -> value.mandarin.contains(needle)
+            UnihanSearchField.CANTONESE -> value.cantonese.contains(needle)
+            UnihanSearchField.RADICAL ->
+                value.radical.startsWith(needle) || value.radicalDisplay.contains(needle)
+
+            UnihanSearchField.STROKES -> value.strokes == needle
+        }
+
+        private data class Folded(
+            val definition: String,
+            val mandarin: String,
+            val cantonese: String,
+            val strokes: String,
+            val radical: String,
+            val radicalDisplay: String,
+        )
+    }
+
+    private fun fold(value: String): String =
+        Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replace(MARKS, "")
+            .lowercase()
+
+    private val MARKS = Regex("\\p{M}")
 }

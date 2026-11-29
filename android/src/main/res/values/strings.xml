@@ -83,4 +83,30 @@
     <string name="quick_copied">已复制 %1$s</string>
     <string name="quick_favorite_added">已收藏 %1$s</string>
     <string name="quick_favorite_removed">已取消收藏 %1$s</string>
+
+    <string name="quick_search">查找</string>
+
+    <string name="search_open">Unihan 查找</string>
+    <string name="search_title">Unihan 查找</string>
+    <string name="search_hint">输入拼音、释义、部首或笔画</string>
+    <string name="search_no_data">还没有本机 Unihan 数据，先下载后才能查找。</string>
+    <string name="search_go_download">去下载</string>
+    <string name="search_count">%1$d 条结果 · 点选后回到输入框即可上屏</string>
+    <string name="search_result">%1$s  %2$s\n%3$s</string>
+    <string name="search_selected">已选中，回到输入框后点「上屏」即可</string>
+    <string name="search_field_all">全部</string>
+    <string name="search_field_definition">释义</string>
+    <string name="search_field_mandarin">拼音</string>
+    <string name="search_field_cantonese">粤拼</string>
+    <string name="search_field_radical">部首</string>
+    <string name="search_field_strokes">笔画</string>
+
+    <string-array name="unihan_search_fields">
+        <item>@string/search_field_all</item>
+        <item>@string/search_field_definition</item>
+        <item>@string/search_field_mandarin</item>
+        <item>@string/search_field_cantonese</item>
+        <item>@string/search_field_radical</item>
+        <item>@string/search_field_strokes</item>
+    </string-array>
 </resources>

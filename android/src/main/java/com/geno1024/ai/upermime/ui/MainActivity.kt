@@ -60,6 +60,12 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, UnihanActivity::class.java)) }
             },
         )
+        root.addView(
+            Button(this).apply {
+                text = getString(R.string.search_open)
+                setOnClickListener { startActivity(Intent(this@MainActivity, UnihanSearchActivity::class.java)) }
+            },
+        )
         setContentView(root)
         root.applySystemBarInsets()
     }

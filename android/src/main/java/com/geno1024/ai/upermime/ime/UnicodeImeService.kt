@@ -3,6 +3,7 @@ package com.geno1024.ai.upermime.ime
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -13,6 +14,7 @@ import com.geno1024.ai.upermime.core.CodePointShortcuts
 import com.geno1024.ai.upermime.core.UnicodeInputEngine
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
+import com.geno1024.ai.upermime.ui.UnihanSearchActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
 import com.geno1024.ai.upermime.unihan.UnihanRepository
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +65,8 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
         super.onStartInputView(info, restarting)
         // A code point started in one field must not leak into another.
         engine.clear()
+        // The search page hands its pick over here, once, on the next input view.
+        preferences.consumePendingCodePoint()?.let(engine::setCodePoint)
         render()
     }
 
@@ -114,6 +118,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             KeyAction.Paste -> pasteFromClipboard()
             KeyAction.CopyCodePoint -> copyCodePoint()
             KeyAction.ToggleFavorite -> toggleFavorite()
+            KeyAction.SearchUnihan -> openUnihanSearch()
             is KeyAction.SelectCodePoint -> {
                 engine.setCodePoint(action.codePoint)
                 remember(action.codePoint)
@@ -195,6 +200,17 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
                 if (added) R.string.quick_favorite_added else R.string.quick_favorite_removed,
                 hex(codePoint),
             ),
+        )
+    }
+
+    private fun openUnihanSearch() {
+        if (UnihanRepository.cachedEntries() == null) {
+            toast(R.string.search_no_data)
+            return
+        }
+        startActivity(
+            Intent(this, UnihanSearchActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 
