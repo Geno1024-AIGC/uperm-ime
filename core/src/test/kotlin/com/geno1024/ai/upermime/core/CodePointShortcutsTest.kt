@@ -8,7 +8,7 @@ import org.junit.Test
 class CodePointShortcutsTest {
     @Test
     fun recordsMostRecentFirstWithoutDuplicates() {
-        val shortcuts = CodePointShortcuts(recentLimit = 2)
+        val shortcuts = CodePointShortcuts()
         shortcuts.record(0x4E2D)
         shortcuts.record(0x1F600)
         shortcuts.record(0x4E2D)
@@ -17,15 +17,24 @@ class CodePointShortcutsTest {
     }
 
     @Test
-    fun togglesFavoritesAndKeepsTheLimit() {
-        val shortcuts = CodePointShortcuts(favoriteLimit = 2)
-        assertTrue(shortcuts.toggleFavorite(0x4E2D))
-        assertTrue(shortcuts.toggleFavorite(0x4E00))
-        assertTrue(shortcuts.toggleFavorite(0x1F600))
-        assertEquals(listOf(0x4E00, 0x1F600), shortcuts.favorites())
+    fun keepsEveryFavoriteUntilRemoved() {
+        val shortcuts = CodePointShortcuts()
+        val codePoints = (0..20).map { 0x4E00 + it }
+        codePoints.forEach(shortcuts::toggleFavorite)
 
+        assertEquals(codePoints, shortcuts.favorites())
         assertFalse(shortcuts.toggleFavorite(0x4E00))
         assertFalse(shortcuts.isFavorite(0x4E00))
+        assertEquals(codePoints.drop(1), shortcuts.favorites())
+    }
+
+    @Test
+    fun keepsEveryRecentCodePoint() {
+        val shortcuts = CodePointShortcuts()
+        val codePoints = (0..20).map { 0x4E00 + it }
+        codePoints.forEach(shortcuts::record)
+
+        assertEquals(codePoints.reversed(), shortcuts.recents())
     }
 
     @Test

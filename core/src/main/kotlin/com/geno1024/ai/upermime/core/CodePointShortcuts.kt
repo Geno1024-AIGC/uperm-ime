@@ -3,12 +3,10 @@ package com.geno1024.ai.upermime.core
 /**
  * Recent and favourited code points shared by every platform module.
  * Storage is a flat string so Android SharedPreferences and a future Windows
- * settings file can use the same format without another dependency.
+ * settings file can use the same format without another dependency. Neither
+ * list has a cap; the user decides when to clear them.
  */
-class CodePointShortcuts(
-    private val recentLimit: Int = 12,
-    private val favoriteLimit: Int = 12,
-) {
+class CodePointShortcuts {
     private val recent = ArrayDeque<Int>()
     private val favorites = LinkedHashSet<Int>()
 
@@ -17,15 +15,6 @@ class CodePointShortcuts(
         if (!isValid(codePoint)) return
         recent.remove(codePoint)
         recent.addFirst(codePoint)
-        while (recent.size > recentLimit) recent.removeLast()
-    }
-
-    /** Appends in serialized order, which is already most-recent-first. */
-    private fun addRecent(codePoint: Int) {
-        if (!isValid(codePoint)) return
-        recent.remove(codePoint)
-        recent.addLast(codePoint)
-        while (recent.size > recentLimit) recent.removeLast()
     }
 
     fun toggleFavorite(codePoint: Int): Boolean {
@@ -34,20 +23,7 @@ class CodePointShortcuts(
             favorites.remove(codePoint)
             return false
         }
-        trimFavorites()
         return true
-    }
-
-    private fun addFavorite(codePoint: Int) {
-        if (!isValid(codePoint)) return
-        favorites.add(codePoint)
-        trimFavorites()
-    }
-
-    private fun trimFavorites() {
-        while (favorites.size > favoriteLimit) {
-            favorites.remove(favorites.first())
-        }
     }
 
     fun isFavorite(codePoint: Int): Boolean = codePoint in favorites
@@ -70,14 +46,15 @@ class CodePointShortcuts(
             val result = CodePointShortcuts()
             if (value.isNullOrBlank()) return result
             for (part in value.split('|')) {
-                val (key, body) = when {
-                    part.startsWith(RECENT_KEY) -> true to part.removePrefix(RECENT_KEY)
-                    part.startsWith(FAVORITE_KEY) -> false to part.removePrefix(FAVORITE_KEY)
+                val isRecent = when {
+                    part.startsWith(RECENT_KEY) -> true
+                    part.startsWith(FAVORITE_KEY) -> false
                     else -> continue
                 }
+                val body = if (isRecent) part.removePrefix(RECENT_KEY) else part.removePrefix(FAVORITE_KEY)
                 for (item in body.split(',')) {
                     val codePoint = item.toIntOrNull(16) ?: continue
-                    if (key) result.addRecent(codePoint) else result.addFavorite(codePoint)
+                    if (isRecent) result.addRecent(codePoint) else result.addFavorite(codePoint)
                 }
             }
             return result
@@ -88,5 +65,17 @@ class CodePointShortcuts(
 
         private fun hex(codePoint: Int): String =
             codePoint.toString(16).uppercase().padStart(4, '0')
+
+        /** Appends in serialized order, which is already most-recent-first. */
+        private fun CodePointShortcuts.addRecent(codePoint: Int) {
+            if (!isValid(codePoint)) return
+            recent.remove(codePoint)
+            recent.addLast(codePoint)
+        }
+
+        private fun CodePointShortcuts.addFavorite(codePoint: Int) {
+            if (!isValid(codePoint)) return
+            favorites.add(codePoint)
+        }
     }
 }
