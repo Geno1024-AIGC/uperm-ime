@@ -9,4 +9,5 @@
     <color name="ime_key_bg">#FF303134</color>
     <color name="ime_key_pressed">#FF5F6368</color>
     <color name="ime_key_stroke">#FF3C4043</color>
+    <color name="search_result_text">#FF202124</color>
 </resources>

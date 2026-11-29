@@ -4,18 +4,10 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.text.Normalizer
+import java.util.TreeMap
 import java.util.zip.ZipFile
 
-enum class UnihanSearchField {
-    ALL,
-    DEFINITION,
-    MANDARIN,
-    CANTONESE,
-    RADICAL,
-    STROKES,
-}
-
-/** The small subset of Unihan fields this keyboard actually shows. */
+/** Five fields used by the compact `Han` row on the keyboard. */
 data class UnihanEntry(
     val definition: String = "",
     val mandarin: String = "",
@@ -24,105 +16,177 @@ data class UnihanEntry(
     val radical: String = "",
 )
 
+/** One matching Unihan field; the field name is part of the result. */
+data class UnihanHit(
+    val codePoint: Int,
+    val field: String,
+    val value: String,
+)
+
 /**
- * Pure-Kotlin Unihan subset: reads the official `Unihan.zip`, keeps five fields,
- * and stores them as one sorted TSV per code point. A future Windows TSF can
- * reuse both the parser and the on-disk format.
+ * All Unihan fields for all code points, stored as one raw and one folded blob
+ * per code point. Search stays case/tone insensitive and every hit carries the
+ * official field name, e.g. `kHanyuPinyin`.
+ */
+class UnihanIndex internal constructor(
+    val entries: Map<Int, UnihanEntry>,
+    private val records: Map<Int, String>,
+    private val folded: Map<Int, String>,
+) {
+    private val codePoints = records.keys.sorted().toIntArray()
+
+    /** Searches values in every Unihan field; results are ordered by code point. */
+    fun search(query: String): List<UnihanHit> {
+        val needle = UnihanData.fold(query).trim()
+        if (needle.isEmpty()) return emptyList()
+        val result = ArrayList<UnihanHit>()
+        for (codePoint in codePoints) {
+            val foldedBlob = folded[codePoint] ?: continue
+            if (!foldedBlob.contains(needle)) continue
+            val foldedParts = foldedBlob.split(UnihanData.FIELD_SEPARATOR)
+            val rawParts = records.getValue(codePoint).split(UnihanData.FIELD_SEPARATOR)
+            for (index in 0 until minOf(foldedParts.size, rawParts.size)) {
+                if (!foldedParts[index].contains(needle)) continue
+                val pair = rawParts[index]
+                val equals = pair.indexOf('=')
+                if (equals <= 0) continue
+                result += UnihanHit(
+                    codePoint = codePoint,
+                    field = pair.substring(0, equals),
+                    value = pair.substring(equals + 1),
+                )
+            }
+        }
+        return result
+    }
+}
+
+/**
+ * Pure-Kotlin Unihan reader: keeps every field of every `Unihan_*.txt` file and
+ * stores one raw/folded TSV line per code point. A future Windows TSF can reuse
+ * both the parser and the on-disk format.
  */
 object UnihanData {
-    private const val READINGS = "Unihan_Readings.txt"
-    private const val IRG_SOURCES = "Unihan_IRGSources.txt"
-
-    private val fields = listOf(
-        "kDefinition",
-        "kMandarin",
-        "kCantonese",
-        "kTotalStrokes",
-        "kRSUnicode",
-    )
+    internal const val FIELD_SEPARATOR = "\u001f"
 
     /** Builds the compact index; the caller owns both files and may delete the zip. */
-    fun buildIndex(zip: File, index: File): Map<Int, UnihanEntry> {
-        val entries = parse(zip)
+    fun buildIndex(zip: File, index: File): UnihanIndex {
+        val raw = TreeMap<Int, StringBuilder>()
+        val folded = HashMap<Int, StringBuilder>(110_000)
+        ZipFile(zip).use { archive ->
+            val entries = archive.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory || !entry.name.startsWith("Unihan_") ||
+                    !entry.name.endsWith(".txt")
+                ) {
+                    continue
+                }
+                archive.getInputStream(entry).use { stream ->
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).useLines { lines ->
+                        lines.forEach { line -> parseLine(line, raw, folded) }
+                    }
+                }
+            }
+        }
+        if (raw.isEmpty()) throw IllegalArgumentException("No Unihan fields found")
+
         val tmp = File(index.parentFile, "${index.name}.part")
         tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
-            for (codePoint in entries.keys.sorted()) {
-                val entry = entries.getValue(codePoint)
+            for ((codePoint, rawBlob) in raw) {
                 writer.write(
                     listOf(
-                        codePoint.toString(16).uppercase().padStart(4, '0'),
-                        entry.definition,
-                        entry.mandarin,
-                        entry.cantonese,
-                        entry.strokes,
-                        entry.radical,
+                        hex(codePoint),
+                        rawBlob.toString(),
+                        folded.getValue(codePoint).toString(),
                     ).joinToString("\t"),
                 )
                 writer.newLine()
             }
         }
         if (!tmp.renameTo(index)) throw IllegalStateException("Cannot promote Unihan index")
-        return entries
+        return readIndex(index)
     }
 
-    fun readIndex(index: File): Map<Int, UnihanEntry> {
-        val result = HashMap<Int, UnihanEntry>(110_000)
+    fun readIndex(index: File): UnihanIndex {
+        val entries = HashMap<Int, UnihanEntry>(110_000)
+        val records = HashMap<Int, String>(110_000)
+        val folded = HashMap<Int, String>(110_000)
         index.bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach { line ->
                 if (line.isBlank()) return@forEach
-                val parts = line.split('\t')
-                if (parts.size < 6) return@forEach
+                val parts = line.split('\t', limit = 3)
+                if (parts.size < 3) return@forEach
                 val codePoint = parts[0].toIntOrNull(16) ?: return@forEach
-                result[codePoint] = UnihanEntry(
-                    definition = parts[1],
-                    mandarin = parts[2],
-                    cantonese = parts[3],
-                    strokes = parts[4],
-                    radical = parts[5],
-                )
+                records[codePoint] = parts[1]
+                folded[codePoint] = parts[2]
+                entries[codePoint] = entryOf(parts[1])
             }
         }
-        return result
+        return UnihanIndex(entries, records, folded)
     }
 
-    private fun parse(zip: File): Map<Int, UnihanEntry> {
-        val result = HashMap<Int, UnihanEntry>(110_000)
-        ZipFile(zip).use { archive ->
-            for (name in listOf(READINGS, IRG_SOURCES)) {
-                val entry = archive.getEntry(name) ?: throw IllegalArgumentException("Missing $name")
-                archive.getInputStream(entry).use { stream ->
-                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).useLines { lines ->
-                        lines.forEach { line -> parseLine(line, result) }
-                    }
-                }
-            }
-        }
-        return result
-    }
-
-    private fun parseLine(line: String, result: MutableMap<Int, UnihanEntry>) {
+    private fun parseLine(
+        line: String,
+        raw: MutableMap<Int, StringBuilder>,
+        folded: MutableMap<Int, StringBuilder>,
+    ) {
         if (line.isBlank() || line.startsWith('#') || !line.startsWith("U+")) return
         val parts = line.split('\t', limit = 3)
         if (parts.size < 3) return
         val codePoint = parts[0].removePrefix("U+").toIntOrNull(16) ?: return
-        val fieldIndex = fields.indexOf(parts[1])
-        if (fieldIndex < 0) return
-
-        // A Unihan value can be several space-separated readings/indices. The
-        // count fields use only the first; text fields keep them all.
-        val raw = parts[2].replace('\t', ' ').replace('\r', ' ').trim()
-        val value = if (fieldIndex >= 3) raw.split(Regex("\\s+")).firstOrNull().orEmpty() else raw
+        val field = parts[1].trim()
+        if (field.isEmpty()) return
+        val value = parts[2]
+            .replace('\t', ' ')
+            .replace('\r', ' ')
+            .replace('\n', ' ')
+            .replace(FIELD_SEPARATOR[0], ' ')
+            .trim()
         if (value.isEmpty()) return
 
-        val previous = result[codePoint] ?: UnihanEntry()
-        result[codePoint] = when (parts[1]) {
-            "kDefinition" -> previous.copy(definition = value)
-            "kMandarin" -> previous.copy(mandarin = value)
-            "kCantonese" -> previous.copy(cantonese = value)
-            "kTotalStrokes" -> previous.copy(strokes = value)
-            else -> previous.copy(radical = value)
-        }
+        appendSegment(raw.getOrPut(codePoint) { StringBuilder() }, "$field=$value")
+        // kRSUnicode is stored as `2.3`; also fold the rendered Kangxi radical
+        // so typing `⼁` finds the same field.
+        val searchable = if (field == "kRSUnicode") "$value ${radicalDisplay(value)}" else value
+        appendSegment(folded.getOrPut(codePoint) { StringBuilder() }, fold(searchable))
     }
+
+    private fun appendSegment(target: StringBuilder, value: String) {
+        if (target.isNotEmpty()) target.append(FIELD_SEPARATOR)
+        target.append(value)
+    }
+
+    private fun entryOf(record: String): UnihanEntry {
+        var definition = ""
+        var mandarin = ""
+        var cantonese = ""
+        var strokes = ""
+        var radical = ""
+        record.split(FIELD_SEPARATOR).forEach { pair ->
+            val equals = pair.indexOf('=')
+            if (equals <= 0) return@forEach
+            val field = pair.substring(0, equals)
+            val value = pair.substring(equals + 1)
+            when (field) {
+                "kDefinition" -> definition = joinValue(definition, value)
+                "kMandarin" -> mandarin = joinValue(mandarin, value)
+                "kCantonese" -> cantonese = joinValue(cantonese, value)
+                "kTotalStrokes" -> strokes = firstToken(value)
+                "kRSUnicode" -> radical = firstToken(value)
+            }
+        }
+        return UnihanEntry(definition, mandarin, cantonese, strokes, radical)
+    }
+
+    private fun joinValue(current: String, value: String): String = when {
+        value.isEmpty() -> current
+        current.isEmpty() -> value
+        else -> "$current $value"
+    }
+
+    private fun firstToken(value: String): String =
+        value.split(Regex("\\s+")).firstOrNull().orEmpty()
 
     /** Renders `2.3` as `⼁+3` using the Kangxi Radical block at U+2F00. */
     fun radicalDisplay(value: String): String {
@@ -150,83 +214,13 @@ object UnihanData {
         radicalDisplay(entry.radical).takeIf(String::isNotBlank)?.let(::add)
     }.joinToString(" · ")
 
-    /** Convenience for one-off searches; repeated queries should use [SearchIndex]. */
-    fun search(
-        entries: Map<Int, UnihanEntry>,
-        query: String,
-        field: UnihanSearchField = UnihanSearchField.ALL,
-    ): List<Int> = buildSearchIndex(entries).search(query, field)
-
-    fun buildSearchIndex(entries: Map<Int, UnihanEntry>): SearchIndex = SearchIndex(entries)
-
-    /**
-     * Case- and tone-insensitive search over the compact index. Pinyin is folded
-     * from `zhōng` to `zhong`; radicals accept either `2.3` or the rendered `⼁+3`.
-     * Folded strings are precomputed once so typing in the search box stays fast.
-     */
-    class SearchIndex internal constructor(private val entries: Map<Int, UnihanEntry>) {
-        private val folded = HashMap<Int, Folded>(entries.size).also { target ->
-            entries.forEach { (codePoint, entry) ->
-                target[codePoint] = Folded(
-                    definition = fold(entry.definition),
-                    mandarin = fold(entry.mandarin),
-                    cantonese = fold(entry.cantonese),
-                    strokes = fold(entry.strokes),
-                    radical = fold(entry.radical),
-                    radicalDisplay = fold(radicalDisplay(entry.radical)),
-                )
-            }
-        }
-
-        /** Results are sorted by code point; the caller decides how many to show. */
-        fun search(
-            query: String,
-            field: UnihanSearchField = UnihanSearchField.ALL,
-        ): List<Int> {
-            val needle = fold(query).trim()
-            if (needle.isEmpty()) return emptyList()
-            return entries.keys.asSequence()
-                .filter { codePoint -> matches(folded.getValue(codePoint), needle, field) }
-                .sorted()
-                .toList()
-        }
-
-        private fun matches(
-            value: Folded,
-            needle: String,
-            field: UnihanSearchField,
-        ): Boolean = when (field) {
-            UnihanSearchField.ALL -> listOf(
-                value.definition,
-                value.mandarin,
-                value.cantonese,
-                value.strokes,
-                value.radicalDisplay,
-            ).any { it.contains(needle) }
-
-            UnihanSearchField.DEFINITION -> value.definition.contains(needle)
-            UnihanSearchField.MANDARIN -> value.mandarin.contains(needle)
-            UnihanSearchField.CANTONESE -> value.cantonese.contains(needle)
-            UnihanSearchField.RADICAL ->
-                value.radical.startsWith(needle) || value.radicalDisplay.contains(needle)
-
-            UnihanSearchField.STROKES -> value.strokes == needle
-        }
-
-        private data class Folded(
-            val definition: String,
-            val mandarin: String,
-            val cantonese: String,
-            val strokes: String,
-            val radical: String,
-            val radicalDisplay: String,
-        )
-    }
-
-    private fun fold(value: String): String =
+    internal fun fold(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFD)
             .replace(MARKS, "")
             .lowercase()
+
+    private fun hex(codePoint: Int): String =
+        codePoint.toString(16).uppercase().padStart(4, '0')
 
     private val MARKS = Regex("\\p{M}")
 }

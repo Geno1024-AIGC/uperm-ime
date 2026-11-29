@@ -51,7 +51,7 @@
 
     <string name="unihan_open">Unihan 汉字数据</string>
     <string name="unihan_title">Unihan 汉字数据</string>
-    <string name="unihan_intro">可选数据。手动从 Unicode 官方下载 Unihan 18.0.0，校验后在本机生成紧凑索引；下载后可在本输入法看到漢字的释义、拼音、笔画和部首。不下载不影响码点输入。删除会移除本机数据。</string>
+    <string name="unihan_intro">可选数据。手动从 Unicode 官方下载 Unihan 18.0.0，校验后在本机生成包含全部 99 个字段的紧凑索引；下载后可在本输入法看到漢字的释义/拼音/笔画/部首，并按任意字段内容查找、显示字段名。不下载不影响码点输入。删除会移除本机数据。</string>
     <string name="unihan_loading">正在读取本机数据…</string>
     <string name="unihan_not_installed">未下载 Unihan 数据</string>
     <string name="unihan_not_installed_detail">键盘目前只显示区块、字符名和 Unicode 版本。</string>
@@ -88,25 +88,10 @@
 
     <string name="search_open">Unihan 查找</string>
     <string name="search_title">Unihan 查找</string>
-    <string name="search_hint">输入拼音、释义、部首或笔画</string>
+    <string name="search_hint">输入任意 Unihan 字段内容（全部 99 个字段）</string>
     <string name="search_no_data">还没有本机 Unihan 数据，先下载后才能查找。</string>
     <string name="search_go_download">去下载</string>
-    <string name="search_count">%1$d 条结果 · 点选后回到输入框即可上屏</string>
-    <string name="search_result">%1$s  %2$s\n%3$s</string>
+    <string name="search_count">%1$d 条字段结果 · 点选后回到输入框即可上屏</string>
+    <string name="search_hit">%1$s  %2$s\n%3$s: %4$s</string>
     <string name="search_selected">已选中，回到输入框后点「上屏」即可</string>
-    <string name="search_field_all">全部</string>
-    <string name="search_field_definition">释义</string>
-    <string name="search_field_mandarin">拼音</string>
-    <string name="search_field_cantonese">粤拼</string>
-    <string name="search_field_radical">部首</string>
-    <string name="search_field_strokes">笔画</string>
-
-    <string-array name="unihan_search_fields">
-        <item>@string/search_field_all</item>
-        <item>@string/search_field_definition</item>
-        <item>@string/search_field_mandarin</item>
-        <item>@string/search_field_cantonese</item>
-        <item>@string/search_field_radical</item>
-        <item>@string/search_field_strokes</item>
-    </string-array>
 </resources>

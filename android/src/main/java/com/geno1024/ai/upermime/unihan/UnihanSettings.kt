@@ -11,6 +11,10 @@ class UnihanSettings(context: Context) {
         get() = prefs.getString(KEY_VERSION, null)
         set(value) = prefs.edit { putString(KEY_VERSION, value) }
 
+    var indexFormat: Int
+        get() = prefs.getInt(KEY_INDEX_FORMAT, 0)
+        set(value) = prefs.edit { putInt(KEY_INDEX_FORMAT, value) }
+
     var bytes: Long
         get() = prefs.getLong(KEY_BYTES, 0L)
         set(value) = prefs.edit { putLong(KEY_BYTES, value) }
@@ -28,6 +32,7 @@ class UnihanSettings(context: Context) {
     private companion object {
         const val NAME = "uperm-ime-unihan"
         const val KEY_VERSION = "version"
+        const val KEY_INDEX_FORMAT = "indexFormat"
         const val KEY_BYTES = "bytes"
         const val KEY_ENTRIES = "entries"
         const val KEY_DOWNLOADED_AT = "downloadedAt"

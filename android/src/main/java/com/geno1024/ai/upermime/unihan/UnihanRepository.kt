@@ -2,7 +2,7 @@ package com.geno1024.ai.upermime.unihan
 
 import android.content.Context
 import com.geno1024.ai.upermime.core.UnihanData
-import com.geno1024.ai.upermime.core.UnihanEntry
+import com.geno1024.ai.upermime.core.UnihanIndex
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -11,9 +11,10 @@ import java.net.URL
 import java.security.DigestInputStream
 import java.security.MessageDigest
 
-/** Downloads the official Unihan.zip once, then keeps only a compact TSV index. */
+/** Downloads the official Unihan.zip once, then keeps a searchable local index. */
 object UnihanRepository {
     const val VERSION = "18.0.0"
+    private const val INDEX_FORMAT = 2
     private const val DOWNLOAD_URL = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
     private const val EXPECTED_BYTES = 8_340_649L
     private const val EXPECTED_SHA256 =
@@ -25,7 +26,7 @@ object UnihanRepository {
     private const val BUFFER_SIZE = 64 * 1024
 
     @Volatile
-    private var cache: Map<Int, UnihanEntry>? = null
+    private var cache: UnihanIndex? = null
 
     data class Status(
         val installed: Boolean,
@@ -42,7 +43,9 @@ object UnihanRepository {
     fun status(context: Context): Status {
         val settings = UnihanSettings(context)
         val index = File(dir(context), INDEX_NAME)
-        if (!index.isFile || settings.version != VERSION) {
+        if (!index.isFile || settings.version != VERSION ||
+            settings.indexFormat != INDEX_FORMAT
+        ) {
             delete(context)
             return Status(false, null, 0, 0L, 0L)
         }
@@ -55,8 +58,11 @@ object UnihanRepository {
         )
     }
 
-    /** Returns the already-loaded map; disk I/O happens only in [preload]. */
-    fun cachedEntries(): Map<Int, UnihanEntry>? = cache
+    /** Returns the already-loaded index; disk I/O happens only in [preload]. */
+    fun cachedIndex(): UnihanIndex? = cache
+
+    /** The compact five-field view used by the keyboard's `Han` row. */
+    fun cachedEntries() = cache?.entries
 
     fun preload(context: Context) {
         if (cache != null || !status(context).installed) return
@@ -75,15 +81,16 @@ object UnihanRepository {
         try {
             downloadZip(part, onProgress)
             if (!part.renameTo(zip)) throw UnihanException(Error.READ)
-            val entries = UnihanData.buildIndex(zip, indexPart)
+            val loaded = UnihanData.buildIndex(zip, indexPart)
             if (!indexPart.renameTo(index)) throw UnihanException(Error.READ)
 
             val settings = UnihanSettings(context)
             settings.version = VERSION
-            settings.entries = entries.size
+            settings.indexFormat = INDEX_FORMAT
+            settings.entries = loaded.entries.size
             settings.bytes = index.length()
             settings.downloadedAt = System.currentTimeMillis()
-            cache = entries
+            cache = loaded
             zip.delete()
             onProgress(100)
         } catch (e: Exception) {

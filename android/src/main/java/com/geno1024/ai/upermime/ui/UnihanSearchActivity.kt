@@ -7,31 +7,27 @@ import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
 import com.geno1024.ai.upermime.R
-import com.geno1024.ai.upermime.core.UnihanData
-import com.geno1024.ai.upermime.core.UnihanEntry
-import com.geno1024.ai.upermime.core.UnihanSearchField
+import com.geno1024.ai.upermime.core.UnihanHit
+import com.geno1024.ai.upermime.core.UnihanIndex
 import com.geno1024.ai.upermime.unihan.UnihanSearchState
 import com.geno1024.ai.upermime.unihan.UnihanSearchViewModel
 
-/** Plain-View search over the optional local Unihan index. */
+/** Plain-View search over every field of the optional local Unihan index. */
 class UnihanSearchActivity : ComponentActivity() {
     private lateinit var viewModel: UnihanSearchViewModel
     private lateinit var root: LinearLayout
-    private var readyEntries: Map<Int, UnihanEntry>? = null
+    private var readyIndex: UnihanIndex? = null
     private var queryEdit: EditText? = null
-    private var fieldSpinner: Spinner? = null
     private var countText: TextView? = null
     private var resultAdapter: ResultAdapter? = null
 
@@ -86,7 +82,7 @@ class UnihanSearchActivity : ComponentActivity() {
             }
 
             is UnihanSearchState.Ready -> {
-                if (readyEntries !== state.entries) buildReadyViews(state.entries)
+                if (readyIndex !== state.index) buildReadyViews(state.index)
                 resultAdapter?.submit(state.results)
                 countText?.text = getString(R.string.search_count, state.results.size)
             }
@@ -94,15 +90,14 @@ class UnihanSearchActivity : ComponentActivity() {
     }
 
     private fun resetReadyViews() {
-        readyEntries = null
+        readyIndex = null
         queryEdit = null
-        fieldSpinner = null
         countText = null
         resultAdapter = null
     }
 
-    private fun buildReadyViews(entries: Map<Int, UnihanEntry>) {
-        readyEntries = entries
+    private fun buildReadyViews(index: UnihanIndex) {
+        readyIndex = index
         root.removeAllViews()
 
         queryEdit = EditText(this).apply {
@@ -113,17 +108,6 @@ class UnihanSearchActivity : ComponentActivity() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: Editable?) = doSearch()
             })
-        }
-        fieldSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@UnihanSearchActivity,
-                android.R.layout.simple_spinner_item,
-                resources.getStringArray(R.array.unihan_search_fields),
-            ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) = doSearch()
-                override fun onNothingSelected(parent: AdapterView<*>) = Unit
-            }
         }
         countText = TextView(this).apply {
             text = getString(R.string.search_count, 0)
@@ -138,59 +122,56 @@ class UnihanSearchActivity : ComponentActivity() {
             )
             dividerHeight = 0
         }
-        resultAdapter = ResultAdapter(entries).also { list.adapter = it }
+        resultAdapter = ResultAdapter().also { list.adapter = it }
         list.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, id ->
             viewModel.select(id.toInt())
             Toast.makeText(this, getString(R.string.search_selected), Toast.LENGTH_SHORT).show()
             finish()
         }
 
-        root.addView(fieldSpinner)
         root.addView(queryEdit)
         root.addView(countText)
         root.addView(list)
     }
 
     private fun doSearch() {
-        val field = UnihanSearchField.values()
-            .getOrNull(fieldSpinner?.selectedItemPosition ?: 0)
-            ?: UnihanSearchField.ALL
-        viewModel.search(queryEdit?.text?.toString().orEmpty(), field)
+        viewModel.search(queryEdit?.text?.toString().orEmpty())
     }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private class ResultAdapter(private val entries: Map<Int, UnihanEntry>) : BaseAdapter() {
-        private var items: List<Int> = emptyList()
+    private class ResultAdapter : BaseAdapter() {
+        private var items: List<UnihanHit> = emptyList()
 
-        fun submit(value: List<Int>) {
+        fun submit(value: List<UnihanHit>) {
             items = value
             notifyDataSetChanged()
         }
 
         override fun getCount(): Int = items.size
 
-        override fun getItem(position: Int): Int = items[position]
+        override fun getItem(position: Int): UnihanHit = items[position]
 
-        override fun getItemId(position: Int): Long = items[position].toLong()
+        override fun getItemId(position: Int): Long = items[position].codePoint.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val density = parent.context.resources.displayMetrics.density
             fun dp(value: Int) = (value * density).toInt()
             val view = (convertView as? TextView) ?: TextView(parent.context).apply {
                 textSize = 15f
-                setTextColor(context.getColor(R.color.ime_key_text))
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setTextColor(context.getColor(R.color.search_result_text))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                minimumHeight = dp(56)
             }
-            val codePoint = getItem(position)
-            val hex = codePoint.toString(16).uppercase().padStart(4, '0')
-            val summary = UnihanData.summary(entries[codePoint] ?: UnihanEntry())
+            val hit = getItem(position)
+            val hex = hit.codePoint.toString(16).uppercase().padStart(4, '0')
             view.text = parent.context.getString(
-                R.string.search_result,
-                String(Character.toChars(codePoint)),
+                R.string.search_hit,
+                String(Character.toChars(hit.codePoint)),
                 hex,
-                summary,
+                hit.field,
+                hit.value,
             )
             return view
         }

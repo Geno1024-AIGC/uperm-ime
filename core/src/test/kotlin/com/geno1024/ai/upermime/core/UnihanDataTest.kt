@@ -9,7 +9,7 @@ import java.util.zip.ZipOutputStream
 
 class UnihanDataTest {
     @Test
-    fun buildsAndReadsCompactIndex() {
+    fun buildsReadsAndSearchesEveryField() {
         val dir = File(System.getProperty("java.io.tmpdir"), "unihan-test-${System.nanoTime()}")
         dir.mkdirs()
         val zip = File(dir, "Unihan.zip")
@@ -21,6 +21,7 @@ class UnihanDataTest {
                 U+4E2D	kDefinition	central; center, middle
                 U+4E2D	kMandarin	zhōng zhòng
                 U+4E2D	kCantonese	zung1
+                U+4E2D	kJapaneseKun	なか
                 """.trimIndent().toByteArray(Charsets.UTF_8),
             )
             out.closeEntry()
@@ -33,29 +34,52 @@ class UnihanDataTest {
                 """.trimIndent().toByteArray(Charsets.UTF_8),
             )
             out.closeEntry()
+            out.putNextEntry(ZipEntry("Unihan_Variants.txt"))
+            out.write(
+                """
+                U+4E2D	kSemanticVariant	U+4E2D<kMatthews
+                """.trimIndent().toByteArray(Charsets.UTF_8),
+            )
+            out.closeEntry()
         }
 
-        val index = File(dir, "index.tsv")
-        UnihanData.buildIndex(zip, index)
-        val entries = UnihanData.readIndex(index)
+        val indexFile = File(dir, "index.tsv")
+        val index = UnihanData.buildIndex(zip, indexFile)
+        val reread = UnihanData.readIndex(indexFile)
 
-        assertEquals(2, entries.size)
-        assertEquals("central; center, middle", entries.getValue(0x4E2D).definition)
-        assertEquals("zhōng zhòng", entries.getValue(0x4E2D).mandarin)
-        assertEquals("4", entries.getValue(0x4E2D).strokes)
-        assertEquals("2.3", entries.getValue(0x4E2D).radical)
-        assertEquals("one", entries.getValue(0x4E00).definition)
+        assertEquals(2, index.entries.size)
+        assertEquals("central; center, middle", index.entries.getValue(0x4E2D).definition)
+        assertEquals("zhōng zhòng", index.entries.getValue(0x4E2D).mandarin)
+        assertEquals("zung1", index.entries.getValue(0x4E2D).cantonese)
+        assertEquals("4", index.entries.getValue(0x4E2D).strokes)
+        assertEquals("2.3", index.entries.getValue(0x4E2D).radical)
+        assertEquals("one", index.entries.getValue(0x4E00).definition)
 
-        val text = index.readText(Charsets.UTF_8)
+        val text = indexFile.readText(Charsets.UTF_8)
         assertTrue(text.startsWith("4E00\t"))
         assertEquals("⼁+3", UnihanData.radicalDisplay("2.3"))
         assertEquals(
             "central · zhōng zhòng · yue:zung1 · 4 strokes · ⼁+3",
-            UnihanData.summary(entries.getValue(0x4E2D)),
+            UnihanData.summary(index.entries.getValue(0x4E2D)),
         )
 
+        assertEquals(listOf(UnihanHit(0x4E2D, "kDefinition", "central; center, middle")), index.search("central"))
+        assertEquals(listOf(UnihanHit(0x4E2D, "kMandarin", "zhōng zhòng")), index.search("zhong"))
+        assertEquals(listOf(UnihanHit(0x4E2D, "kCantonese", "zung1")), index.search("ZUNG"))
+        assertEquals(listOf(UnihanHit(0x4E2D, "kJapaneseKun", "なか")), index.search("なか"))
+        assertEquals(listOf(UnihanHit(0x4E2D, "kRSUnicode", "2.3")), index.search("2.3"))
+        assertEquals(listOf(UnihanHit(0x4E2D, "kRSUnicode", "2.3")), index.search("⼁"))
+        assertTrue(
+            index.search("4").any { it.codePoint == 0x4E2D && it.field == "kTotalStrokes" },
+        )
+        assertTrue(
+            index.search("matthews").any { it.field == "kSemanticVariant" },
+        )
+        assertEquals(emptyList<UnihanHit>(), index.search("  "))
+        assertEquals(index.search("zhong"), reread.search("zhong"))
+
         zip.delete()
-        index.delete()
+        indexFile.delete()
         dir.delete()
     }
 
@@ -64,32 +88,5 @@ class UnihanDataTest {
         assertEquals("", UnihanData.summary(UnihanEntry()))
         assertEquals("", UnihanData.radicalDisplay(""))
         assertEquals("215.1", UnihanData.radicalDisplay("215.1"))
-    }
-
-    @Test
-    fun searchesByEverySupportedField() {
-        val entries = mapOf(
-            0x4E2D to UnihanEntry(
-                definition = "central; center, middle",
-                mandarin = "zhōng zhòng",
-                cantonese = "zung1",
-                strokes = "4",
-                radical = "2.3",
-            ),
-            0x4E00 to UnihanEntry("one", "yī", "jat1", "1", "1.0"),
-        )
-
-        assertEquals(listOf(0x4E2D), UnihanData.search(entries, "zhong", UnihanSearchField.MANDARIN))
-        assertEquals(listOf(0x4E2D), UnihanData.search(entries, "ZUNG", UnihanSearchField.CANTONESE))
-        assertEquals(listOf(0x4E2D), UnihanData.search(entries, "center", UnihanSearchField.DEFINITION))
-        assertEquals(listOf(0x4E2D), UnihanData.search(entries, "2.3", UnihanSearchField.RADICAL))
-        assertEquals(listOf(0x4E2D), UnihanData.search(entries, "⼁", UnihanSearchField.RADICAL))
-        assertEquals(listOf(0x4E2D), UnihanData.search(entries, "4", UnihanSearchField.STROKES))
-        assertEquals(listOf(0x4E00, 0x4E2D), UnihanData.search(entries, "o", UnihanSearchField.ALL))
-        assertEquals(emptyList<Int>(), UnihanData.search(entries, "  ", UnihanSearchField.ALL))
-
-        val index = UnihanData.buildSearchIndex(entries)
-        assertEquals(listOf(0x4E2D), index.search("zhong", UnihanSearchField.MANDARIN))
-        assertEquals(listOf(0x4E00, 0x4E2D), index.search("o", UnihanSearchField.ALL))
     }
 }
