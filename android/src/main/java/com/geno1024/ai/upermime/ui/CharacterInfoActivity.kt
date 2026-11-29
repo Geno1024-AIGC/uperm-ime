@@ -175,6 +175,7 @@ class CharacterInfoActivity : ComponentActivity() {
                                     DottedUnderlineSpan(
                                         this@CharacterInfoActivity,
                                         resources.displayMetrics.density,
+                                        field.field.length,
                                     ),
                                     0,
                                     length,
@@ -279,10 +280,11 @@ class CharacterInfoActivity : ComponentActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    /** Dotted underline under each wrapped line of a tappable field row. */
+    /** Dotted underline under the field key only, never the colon or value. */
     private class DottedUnderlineSpan(
         private val context: Context,
         private val density: Float,
+        private val keyEnd: Int,
     ) : LineBackgroundSpan {
         override fun drawBackground(
             canvas: Canvas,
@@ -297,7 +299,10 @@ class CharacterInfoActivity : ComponentActivity() {
             end: Int,
             lineNumber: Int,
         ) {
-            val endX = (left + paint.measureText(text.subSequence(start, end).toString()))
+            val keyStart = maxOf(start, 0)
+            val keyStop = minOf(end, keyEnd)
+            if (keyStart >= keyStop) return
+            val endX = (left + paint.measureText(text.subSequence(keyStart, keyStop).toString()))
                 .coerceAtMost(right.toFloat())
             if (endX <= left) return
 
