@@ -1,5 +1,6 @@
 package com.geno1024.ai.upermime.ui
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,6 +24,8 @@ import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.character.CharacterInfoState
 import com.geno1024.ai.upermime.character.CharacterInfoViewModel
 import com.geno1024.ai.upermime.core.UnicodeParseError
+import com.geno1024.ai.upermime.core.UnihanFieldValue
+import com.geno1024.ai.upermime.core.UnihanFields
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -162,8 +165,10 @@ class CharacterInfoActivity : ComponentActivity() {
                             text = getString(R.string.info_field, field.field, field.value)
                             textSize = 14f
                             setTextColor(context.getColor(R.color.search_result_text))
-                            setTextIsSelectable(true)
                             setPadding(dp(4), dp(4), dp(4), dp(4))
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { showFieldInfo(field) }
                         },
                         LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -182,6 +187,23 @@ class CharacterInfoActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun showFieldInfo(field: UnihanFieldValue) {
+        val info = UnihanFields.of(field.field)
+        AlertDialog.Builder(this)
+            .setTitle(field.field)
+            .setMessage(
+                getString(
+                    R.string.info_field_dialog,
+                    info.category,
+                    info.introduced.takeIf(String::isNotBlank)?.let { "Unicode $it" } ?: "未知",
+                    info.description,
+                    field.value,
+                ),
+            )
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun messageFor(state: CharacterInfoState.Ready): String {
