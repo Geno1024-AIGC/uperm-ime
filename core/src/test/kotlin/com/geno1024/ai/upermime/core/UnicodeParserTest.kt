@@ -35,6 +35,25 @@ class UnicodeParserTest {
     }
 
     @Test
+    fun parsesLiteralCharactersAsWellAsNotations() {
+        val literals = listOf("中" to 0x4E2D, "😀" to 0x1F600, "a" to 0x61, "á" to 0xE1)
+        literals.forEach { (input, expected) ->
+            val result = UnicodeParser.parseAny(input)
+            assertTrue("$input should parse", result is UnicodeParseResult.Success)
+            assertEquals(expected, (result as UnicodeParseResult.Success).codePoint)
+        }
+        assertEquals(
+            0x4E2D,
+            (UnicodeParser.parseAny("U+4E2D") as UnicodeParseResult.Success).codePoint,
+        )
+        assertEquals(
+            0x61,
+            (UnicodeParser.parseAny("0061") as UnicodeParseResult.Success).codePoint,
+        )
+        assertEquals(UnicodeParseError.EMPTY, UnicodeParser.parseAny(" ").error())
+    }
+
+    @Test
     fun rejectsInvalidInputWithASpecificReason() {
         assertEquals(UnicodeParseError.EMPTY, UnicodeParser.parse("").error())
         assertEquals(UnicodeParseError.EMPTY, UnicodeParser.parse("U+").error())

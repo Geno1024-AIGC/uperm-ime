@@ -54,6 +54,25 @@ object UnicodeParser {
         return UnicodeParseResult.Success(codePoint, String(Character.toChars(codePoint)))
     }
 
+    /**
+     * Accepts either a literal character (`中`, `😀`) or a code-point notation.
+     * Short hex-looking text such as `a` is treated as a character, so users can
+     * inspect ASCII without it being mistaken for U+000A. Four-or-more hex
+     * digits and all explicit prefixes still mean a code point.
+     */
+    fun parseAny(input: String): UnicodeParseResult {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return UnicodeParseResult.Failure(UnicodeParseError.EMPTY)
+        val notation = PREFIXES.any(trimmed::startsWith) ||
+            (trimmed.length >= 4 && trimmed.all(::isHexDigit))
+        if (notation) return parse(trimmed)
+        val codePoint = trimmed.codePointAt(0)
+        if (codePoint in 0xD800..0xDFFF) {
+            return UnicodeParseResult.Failure(UnicodeParseError.SURROGATE)
+        }
+        return UnicodeParseResult.Success(codePoint, String(Character.toChars(codePoint)))
+    }
+
     fun isHexDigit(char: Char): Boolean = char in '0'..'9' || char in 'a'..'f' || char in 'A'..'F'
 }
 

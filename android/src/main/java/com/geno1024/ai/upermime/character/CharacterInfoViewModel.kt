@@ -1,0 +1,97 @@
+package com.geno1024.ai.upermime.character
+
+import android.app.Application
+import android.icu.lang.UCharacter
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
+import com.geno1024.ai.upermime.core.UnicodeMetadata
+import com.geno1024.ai.upermime.core.UnicodeParseError
+import com.geno1024.ai.upermime.core.UnicodeParseResult
+import com.geno1024.ai.upermime.core.UnicodeParser
+import com.geno1024.ai.upermime.core.UnicodeReleaseDates
+import com.geno1024.ai.upermime.core.UnihanFieldValue
+import com.geno1024.ai.upermime.unihan.UnihanRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface CharacterInfoState {
+    data object Loading : CharacterInfoState
+
+    data class Ready(
+        val parseError: UnicodeParseError? = null,
+        val codePoint: Int? = null,
+        val character: String? = null,
+        val block: String? = null,
+        val name: String? = null,
+        val age: String? = null,
+        val fields: List<UnihanFieldValue> = emptyList(),
+        val unihanInstalled: Boolean = false,
+    ) : CharacterInfoState
+}
+
+class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
+    private val _state = MutableLiveData<CharacterInfoState>(CharacterInfoState.Loading)
+    val state: LiveData<CharacterInfoState> = _state
+
+    private var unihanInstalled = false
+
+    init {
+        viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) {
+                UnihanRepository.status(getApplication()).installed
+            }
+            unihanInstalled = installed
+            if (installed) {
+                withContext(Dispatchers.IO) { UnihanRepository.preload(getApplication()) }
+            }
+            _state.value = CharacterInfoState.Ready(unihanInstalled = installed)
+        }
+    }
+
+    fun lookup(input: String) {
+        val current = _state.value as? CharacterInfoState.Ready ?: return
+        when (val parsed = UnicodeParser.parseAny(input)) {
+            is UnicodeParseResult.Failure -> _state.value = current.copy(
+                parseError = parsed.error,
+                codePoint = null,
+                character = null,
+                block = null,
+                name = null,
+                age = null,
+                fields = emptyList(),
+            )
+
+            is UnicodeParseResult.Success -> {
+                val codePoint = parsed.codePoint
+                val metadata = UnicodeMetadata.of(codePoint)
+                _state.value = CharacterInfoState.Ready(
+                    codePoint = codePoint,
+                    character = parsed.character,
+                    block = metadata.block?.let { block ->
+                        metadata.blockRange?.let { range ->
+                            "$block (${hex(range.first)}..${hex(range.last)})"
+                        } ?: block
+                    },
+                    name = metadata.name,
+                    age = ageOf(codePoint),
+                    fields = UnihanRepository.cachedIndex()?.fieldsFor(codePoint).orEmpty(),
+                    unihanInstalled = unihanInstalled,
+                )
+            }
+        }
+    }
+
+    private fun ageOf(codePoint: Int): String? =
+        runCatching { UCharacter.getAge(codePoint)?.toString() }
+            .getOrNull()
+            ?.takeIf(String::isNotBlank)
+            ?.let { version ->
+                UnicodeReleaseDates.dateOf(version)?.let { date -> "$version ($date)" } ?: version
+            }
+
+    private fun hex(codePoint: Int): String =
+        codePoint.toString(16).uppercase().padStart(4, '0')
+}

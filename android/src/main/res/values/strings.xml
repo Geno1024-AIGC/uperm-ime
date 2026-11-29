@@ -85,6 +85,7 @@
     <string name="quick_favorite_removed">已取消收藏 %1$s</string>
 
     <string name="quick_search">查找</string>
+    <string name="quick_info">属性</string>
 
     <string name="search_open">Unihan 查找</string>
     <string name="search_title">Unihan 查找</string>
@@ -95,4 +96,27 @@
     <string name="search_hit">%1$s  %2$s\n%3$s: %4$s</string>
     <string name="search_selected">已选中，回到输入框后点「上屏」即可</string>
     <string name="search_field_all">全部字段</string>
+
+    <string name="info_open">字符属性</string>
+    <string name="info_title">字符属性</string>
+    <string name="info_hint">输入字符或码点，如 中、😀、4E2D、U+4E2D</string>
+    <string name="info_lookup">查看属性</string>
+    <string name="info_header">%1$s  %2$s</string>
+    <string name="info_unicode_lines">%1$s\n%2$s\n%3$s</string>
+    <string name="info_fields_title">Unihan 字段（%1$d）</string>
+    <string name="info_field">%1$s: %2$s</string>
+    <string name="info_no_unihan">未下载本机 Unihan 数据，下面只显示 Unicode 基础信息。</string>
+    <string name="info_no_fields">该码点没有 Unihan 记录。</string>
+    <string name="info_error_empty">请输入字符或码点</string>
+    <string name="info_error_invalid_hex">码点格式无法识别</string>
+    <string name="info_error_too_many_digits">码点太长了（最多 8 位）</string>
+    <string name="info_error_out_of_range">超出 Unicode 范围（最大 10FFFF）</string>
+    <string name="info_error_surrogate">代理项不是独立字符</string>
+    <string name="info_copy_char">复制字符</string>
+    <string name="info_copy_code_point">复制码点</string>
+    <string name="info_favorite">收藏</string>
+    <string name="info_unfavorite">取消收藏</string>
+    <string name="info_handoff">交给输入法</string>
+    <string name="info_handoff_done">已交给输入法，回到输入框即可上屏</string>
+    <string name="info_copied">已复制 %1$s</string>
 </resources>

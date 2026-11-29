@@ -1,0 +1,233 @@
+package com.geno1024.ai.upermime.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
+import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.character.CharacterInfoState
+import com.geno1024.ai.upermime.character.CharacterInfoViewModel
+import com.geno1024.ai.upermime.core.UnicodeParseError
+import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
+
+/** Direct character/code-point lookup with every Unihan field shown. */
+class CharacterInfoActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_CODE_POINT = "codePoint"
+    }
+
+    private lateinit var viewModel: CharacterInfoViewModel
+    private lateinit var input: EditText
+    private lateinit var message: TextView
+    private lateinit var header: TextView
+    private lateinit var unicodeLines: TextView
+    private lateinit var fieldsTitle: TextView
+    private lateinit var fields: LinearLayout
+    private lateinit var copyChar: Button
+    private lateinit var copyCodePoint: Button
+    private lateinit var favorite: Button
+    private lateinit var handoff: Button
+
+    private var pendingLookup = false
+    private var currentCodePoint: Int? = null
+    private var currentCharacter: String? = null
+    private var currentHex: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setTitle(R.string.info_title)
+        viewModel = ViewModelProvider(this)[CharacterInfoViewModel::class.java]
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+        }
+        val scroll = ScrollView(this).apply { addView(root) }
+        setContentView(scroll)
+        scroll.applySystemBarInsets()
+
+        input = EditText(this).apply {
+            hint = getString(R.string.info_hint)
+            isSingleLine = true
+        }
+        val lookup = Button(this).apply {
+            text = getString(R.string.info_lookup)
+            setOnClickListener { viewModel.lookup(input.text.toString()) }
+        }
+        message = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        header = TextView(this).apply {
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(context.getColor(R.color.search_result_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        unicodeLines = TextView(this).apply {
+            textSize = 14f
+            setTextColor(context.getColor(R.color.search_result_text))
+            setPadding(0, 0, 0, dp(12))
+        }
+        fieldsTitle = TextView(this).apply {
+            textSize = 16f
+            setTextColor(context.getColor(R.color.search_result_text))
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copyChar = actionButton(R.string.info_copy_char) { currentCharacter?.let(::copy) }
+        copyCodePoint = actionButton(R.string.info_copy_code_point) { currentHex?.let(::copy) }
+        favorite = actionButton(R.string.info_favorite) { toggleFavorite() }
+        handoff = actionButton(R.string.info_handoff) {
+            val codePoint = currentCodePoint ?: return@actionButton
+            CodePointPreferences(this).pendingCodePoint = codePoint
+            toast(R.string.info_handoff_done)
+        }
+
+        root.addView(input)
+        root.addView(lookup)
+        root.addView(message)
+        root.addView(header)
+        root.addView(unicodeLines)
+        root.addView(fieldsTitle)
+        root.addView(fields)
+        root.addView(copyChar)
+        root.addView(copyCodePoint)
+        root.addView(favorite)
+        root.addView(handoff)
+
+        val initial = intent.getIntExtra(EXTRA_CODE_POINT, -1)
+        if (initial in 0..0x10FFFF && initial !in 0xD800..0xDFFF) {
+            input.setText(hex(initial))
+            pendingLookup = true
+        }
+
+        viewModel.state.observe(this) { render(it) }
+    }
+
+    private fun render(state: CharacterInfoState) {
+        when (state) {
+            CharacterInfoState.Loading -> {
+                message.text = getString(R.string.unihan_loading)
+                setActionsEnabled(false)
+            }
+
+            is CharacterInfoState.Ready -> {
+                if (pendingLookup) {
+                    pendingLookup = false
+                    viewModel.lookup(input.text.toString())
+                    return
+                }
+                setActionsEnabled(state.codePoint != null)
+                currentCodePoint = state.codePoint
+                currentCharacter = state.character
+                currentHex = state.codePoint?.let(::hex)
+                message.text = messageFor(state)
+                header.text = if (state.character != null && currentHex != null) {
+                    getString(R.string.info_header, state.character, currentHex)
+                } else {
+                    ""
+                }
+                unicodeLines.text = getString(
+                    R.string.info_unicode_lines,
+                    state.block.orEmpty(),
+                    state.name.orEmpty(),
+                    state.age.orEmpty(),
+                )
+                fieldsTitle.text = getString(R.string.info_fields_title, state.fields.size)
+                fields.removeAllViews()
+                state.fields.forEach { field ->
+                    fields.addView(
+                        TextView(this).apply {
+                            text = getString(R.string.info_field, field.field, field.value)
+                            textSize = 14f
+                            setTextColor(context.getColor(R.color.search_result_text))
+                            setTextIsSelectable(true)
+                            setPadding(dp(4), dp(4), dp(4), dp(4))
+                        },
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ),
+                    )
+                }
+                favorite.text = getString(
+                    if (state.codePoint != null &&
+                        CodePointPreferences(this).load().isFavorite(state.codePoint)
+                    ) {
+                        R.string.info_unfavorite
+                    } else {
+                        R.string.info_favorite
+                    },
+                )
+            }
+        }
+    }
+
+    private fun messageFor(state: CharacterInfoState.Ready): String {
+        val error = when (state.parseError) {
+            UnicodeParseError.EMPTY -> R.string.info_error_empty
+            UnicodeParseError.INVALID_HEX -> R.string.info_error_invalid_hex
+            UnicodeParseError.TOO_MANY_DIGITS -> R.string.info_error_too_many_digits
+            UnicodeParseError.OUT_OF_RANGE -> R.string.info_error_out_of_range
+            UnicodeParseError.SURROGATE -> R.string.info_error_surrogate
+            null -> null
+        }
+        if (error != null) return getString(error)
+        if (state.codePoint == null) return ""
+        if (!state.unihanInstalled) return getString(R.string.info_no_unihan)
+        if (state.fields.isEmpty()) return getString(R.string.info_no_fields)
+        return ""
+    }
+
+    private fun setActionsEnabled(enabled: Boolean) {
+        copyChar.isEnabled = enabled
+        copyCodePoint.isEnabled = enabled
+        favorite.isEnabled = enabled
+        handoff.isEnabled = enabled
+    }
+
+    private fun actionButton(label: Int, onClick: () -> Unit): Button = Button(this).apply {
+        text = getString(label)
+        isEnabled = false
+        setOnClickListener { onClick() }
+    }
+
+    private fun toggleFavorite() {
+        val codePoint = currentCodePoint ?: return
+        val preferences = CodePointPreferences(this)
+        val shortcuts = preferences.load()
+        val added = shortcuts.toggleFavorite(codePoint)
+        preferences.save(shortcuts)
+        favorite.text = getString(if (added) R.string.info_unfavorite else R.string.info_favorite)
+    }
+
+    private fun copy(value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Unicode character", value))
+        toast(getString(R.string.info_copied, value))
+    }
+
+    private fun toast(resId: Int) = toast(getString(resId))
+
+    private fun toast(message: String) =
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    private fun hex(codePoint: Int): String =
+        codePoint.toString(16).uppercase().padStart(4, '0')
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+}

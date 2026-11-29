@@ -24,6 +24,12 @@ data class UnihanHit(
     val value: String,
 )
 
+/** One Unihan field value, used by the full character-detail view. */
+data class UnihanFieldValue(
+    val field: String,
+    val value: String,
+)
+
 /**
  * All Unihan fields for all code points, stored as one raw and one folded blob
  * per code point. Search stays case/tone insensitive and every hit carries the
@@ -36,6 +42,19 @@ class UnihanIndex internal constructor(
     private val folded: Map<Int, String>,
 ) {
     private val codePoints = records.keys.sorted().toIntArray()
+
+    /** Every Unihan field for one code point, sorted by official field name. */
+    fun fieldsFor(codePoint: Int): List<UnihanFieldValue> {
+        val record = records[codePoint] ?: return emptyList()
+        return record.split(UnihanData.FIELD_SEPARATOR).mapNotNull { pair ->
+            val equals = pair.indexOf('=')
+            if (equals <= 0) {
+                null
+            } else {
+                UnihanFieldValue(pair.substring(0, equals), pair.substring(equals + 1))
+            }
+        }.sortedBy { it.field }
+    }
 
     /**
      * Searches values in every Unihan field, or only in [field] when given.

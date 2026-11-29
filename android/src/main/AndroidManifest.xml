@@ -47,6 +47,10 @@
             android:name=".ui.UnihanSearchActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.CharacterInfoActivity"
+            android:exported="false" />
+
         <!-- Shares the cached APK with the system installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

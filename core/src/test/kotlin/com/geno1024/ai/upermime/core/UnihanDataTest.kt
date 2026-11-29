@@ -97,6 +97,12 @@ class UnihanDataTest {
         assertEquals(index.search("central"), index.search("central", "kdefinition"))
         assertEquals(index.search("central", "kDefinition"), reread.search("central", "kDefinition"))
 
+        val allFields = index.fieldsFor(0x4E2D)
+        assertEquals(7, allFields.size)
+        assertEquals("kCantonese", allFields.first().field)
+        assertEquals("なか", allFields.first { it.field == "kJapaneseKun" }.value)
+        assertEquals(emptyList<UnihanFieldValue>(), index.fieldsFor(0x1F600))
+
         zip.delete()
         indexFile.delete()
         dir.delete()

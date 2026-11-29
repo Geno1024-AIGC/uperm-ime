@@ -13,6 +13,7 @@ import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.core.CodePointShortcuts
 import com.geno1024.ai.upermime.core.UnicodeInputEngine
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
+import com.geno1024.ai.upermime.ui.CharacterInfoActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
 import com.geno1024.ai.upermime.ui.UnihanSearchActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
@@ -119,6 +120,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             KeyAction.CopyCodePoint -> copyCodePoint()
             KeyAction.ToggleFavorite -> toggleFavorite()
             KeyAction.SearchUnihan -> openUnihanSearch()
+            KeyAction.ShowCharacterInfo -> openCharacterInfo()
             is KeyAction.SelectCodePoint -> {
                 engine.setCodePoint(action.codePoint)
                 remember(action.codePoint)
@@ -212,6 +214,15 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             Intent(this, UnihanSearchActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
+    }
+
+    private fun openCharacterInfo() {
+        val intent = Intent(this, CharacterInfoActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        engine.state().codePoint?.let {
+            intent.putExtra(CharacterInfoActivity.EXTRA_CODE_POINT, it)
+        }
+        startActivity(intent)
     }
 
     private fun remember(codePoint: Int) {
