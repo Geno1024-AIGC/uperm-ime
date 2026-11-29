@@ -105,6 +105,7 @@
     <string name="info_fields_title">Unihan 字段（%1$d）</string>
     <string name="info_field">%1$s: %2$s</string>
     <string name="info_field_dialog">类别：%1$s\n引入：%2$s\n\n%3$s\n\n当前值：%4$s</string>
+    <string name="info_field_sources">来源：%1$s</string>
     <string name="info_no_unihan">未下载本机 Unihan 数据，下面只显示 Unicode 基础信息。</string>
     <string name="info_no_fields">该码点没有 Unihan 记录。</string>
     <string name="info_error_empty">请输入字符或码点</string>

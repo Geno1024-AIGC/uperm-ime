@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.character.CharacterInfoState
 import com.geno1024.ai.upermime.character.CharacterInfoViewModel
+import com.geno1024.ai.upermime.core.IrgSources
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import com.geno1024.ai.upermime.core.UnihanFieldValue
 import com.geno1024.ai.upermime.core.UnihanFields
@@ -210,9 +211,8 @@ class CharacterInfoActivity : ComponentActivity() {
 
     private fun showFieldInfo(field: UnihanFieldValue) {
         val info = UnihanFields.of(field.field)
-        AlertDialog.Builder(this)
-            .setTitle(field.field)
-            .setMessage(
+        val message = buildString {
+            append(
                 getString(
                     R.string.info_field_dialog,
                     info.category,
@@ -221,6 +221,15 @@ class CharacterInfoActivity : ComponentActivity() {
                     field.value,
                 ),
             )
+            val sources = IrgSources.describe(field.field, field.value)
+            if (sources.isNotEmpty()) {
+                append("\n\n")
+                append(getString(R.string.info_field_sources, sources.joinToString("；")))
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(field.field)
+            .setMessage(message)
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }
