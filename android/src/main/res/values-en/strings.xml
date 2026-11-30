@@ -152,6 +152,9 @@
     <string name="info_variants_title">Related characters</string>
     <string name="info_variant_link">%1$s → %2$s %3$s</string>
     <string name="info_fields_title">Unihan fields (%1$d)</string>
+    <string name="info_field_filter_hint">Filter by field name or value</string>
+    <string name="info_fields_filtered_title">Fields: %1$d of %2$d</string>
+    <string name="info_no_matching_fields">No matching fields.</string>
     <string name="info_field">%1$s: %2$s</string>
     <string name="info_field_dialog">Category: %1$s\nIntroduced: %2$s\n\n%3$s\n\nValue: %4$s</string>
     <string name="info_field_sources">Sources: %1$s</string>

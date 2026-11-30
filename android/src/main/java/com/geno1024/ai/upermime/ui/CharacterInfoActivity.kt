@@ -65,6 +65,7 @@ class CharacterInfoActivity : ComponentActivity() {
     private lateinit var details: LinearLayout
     private lateinit var variantsTitle: TextView
     private lateinit var variants: LinearLayout
+    private lateinit var fieldFilter: EditText
     private lateinit var fieldsTitle: TextView
     private lateinit var fields: LinearLayout
     private lateinit var copyChar: Button
@@ -143,6 +144,17 @@ class CharacterInfoActivity : ComponentActivity() {
             setPadding(0, dp(4), 0, dp(4))
         }
         variants = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fieldFilter = EditText(this).apply {
+            hint = getString(R.string.info_field_filter_hint)
+            isSingleLine = true
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    currentState?.let(::renderFields)
+                }
+            })
+        }
         fieldsTitle = TextView(this).apply {
             textSize = 16f
             setTextColor(context.getColor(R.color.search_result_text))
@@ -192,6 +204,7 @@ class CharacterInfoActivity : ComponentActivity() {
         root.addView(details)
         root.addView(variantsTitle)
         root.addView(variants)
+        root.addView(fieldFilter)
         root.addView(fieldsTitle)
         root.addView(fields)
         root.addView(copyChar)
@@ -220,6 +233,9 @@ class CharacterInfoActivity : ComponentActivity() {
                 details.visibility = View.GONE
                 variantsTitle.visibility = View.GONE
                 variants.visibility = View.GONE
+                fieldFilter.visibility = View.GONE
+                fieldsTitle.visibility = View.GONE
+                fields.visibility = View.GONE
             }
 
             is CharacterInfoState.Ready -> {
@@ -281,34 +297,10 @@ class CharacterInfoActivity : ComponentActivity() {
                         ),
                     )
                 }
-                fieldsTitle.text = getString(R.string.info_fields_title, state.fields.size)
-                fields.removeAllViews()
-                state.fields.forEach { field ->
-                    val refs = if (UnihanVariants.labelFor(field.field) != null) {
-                        CodePointLinks.find(field.value)
-                    } else {
-                        emptyList()
-                    }
-                    fields.addView(
-                        TextView(this).apply {
-                            text = fieldText(field, refs)
-                            if (refs.isNotEmpty()) {
-                                movementMethod = LinkMovementMethod.getInstance()
-                                linksClickable = true
-                            }
-                            textSize = 14f
-                            setTextColor(context.getColor(R.color.search_result_text))
-                            setPadding(dp(4), dp(4), dp(4), dp(4))
-                            isClickable = true
-                            isFocusable = true
-                            setOnClickListener { showFieldInfo(field) }
-                        },
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ),
-                    )
-                }
+                fieldFilter.visibility = View.VISIBLE
+                fieldsTitle.visibility = View.VISIBLE
+                fields.visibility = View.VISIBLE
+                renderFields(state)
                 favorite.text = getString(
                     if (state.codePoint != null &&
                         CodePointPreferences(this).load().isFavorite(state.codePoint)
@@ -319,6 +311,55 @@ class CharacterInfoActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    /** Rebuilds only the field list so typing in the filter keeps its focus. */
+    private fun renderFields(state: CharacterInfoState.Ready) {
+        val query = fieldFilter.text.toString()
+        val shown = UnihanFields.filter(state.fields, query)
+        fieldsTitle.text = if (query.isBlank()) {
+            getString(R.string.info_fields_title, shown.size)
+        } else {
+            getString(R.string.info_fields_filtered_title, shown.size, state.fields.size)
+        }
+        fields.removeAllViews()
+        if (shown.isEmpty() && state.fields.isNotEmpty()) {
+            fields.addView(
+                TextView(this).apply {
+                    text = getString(R.string.info_no_matching_fields)
+                    textSize = 13f
+                    setTextColor(context.getColor(R.color.search_result_text))
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                },
+            )
+            return
+        }
+        shown.forEach { field ->
+            val refs = if (UnihanVariants.labelFor(field.field) != null) {
+                CodePointLinks.find(field.value)
+            } else {
+                emptyList()
+            }
+            fields.addView(
+                TextView(this).apply {
+                    text = fieldText(field, refs)
+                    if (refs.isNotEmpty()) {
+                        movementMethod = LinkMovementMethod.getInstance()
+                        linksClickable = true
+                    }
+                    textSize = 14f
+                    setTextColor(context.getColor(R.color.search_result_text))
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showFieldInfo(field) }
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
         }
     }
 

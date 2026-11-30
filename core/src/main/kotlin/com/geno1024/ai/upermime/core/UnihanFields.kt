@@ -1,5 +1,7 @@
 package com.geno1024.ai.upermime.core
 
+import java.util.Locale
+
 /**
  * A short Chinese explanation for every Unihan property in Unicode 18.0.0.
  * Summarized from UAX #38; the official annex remains the normative source.
@@ -120,4 +122,14 @@ object UnihanFields {
     fun of(name: String): UnihanFieldInfo = INFO[name]
         ?: INFO.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         ?: UnihanFieldInfo(name, "未知字段", "", "Unihan 官方资料中没有这个字段的说明。")
+
+    /** Case-insensitive filter over both the official field name and its value. */
+    fun filter(values: List<UnihanFieldValue>, query: String): List<UnihanFieldValue> {
+        val needle = query.trim().lowercase(Locale.ROOT)
+        if (needle.isEmpty()) return values
+        return values.filter { value ->
+            value.field.lowercase(Locale.ROOT).contains(needle) ||
+                value.value.lowercase(Locale.ROOT).contains(needle)
+        }
+    }
 }

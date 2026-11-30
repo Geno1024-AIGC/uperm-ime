@@ -25,4 +25,17 @@ class UnihanFieldsTest {
         assertTrue(UnihanFields.of("kRSUnicode").description.contains("部首"))
         assertEquals("未知字段", UnihanFields.of("kNoSuchField").category)
     }
+
+    @Test
+    fun filtersFieldNamesAndValuesCaseInsensitively() {
+        val values = listOf(
+            UnihanFieldValue("kDefinition", "central; center"),
+            UnihanFieldValue("kMandarin", "zhōng zhòng"),
+            UnihanFieldValue("kTotalStrokes", "4"),
+        )
+        assertEquals(values, UnihanFields.filter(values, "  "))
+        assertEquals(listOf(values[1]), UnihanFields.filter(values, "MANDARIN"))
+        assertEquals(listOf(values[1]), UnihanFields.filter(values, "zh"))
+        assertEquals(emptyList<UnihanFieldValue>(), UnihanFields.filter(values, "missing"))
+    }
 }
