@@ -24,6 +24,9 @@
 
     <string name="update_open">检查更新</string>
     <string name="update_title">检查更新</string>
+    <string name="update_channel_label">更新通道</string>
+    <string name="update_channel_canary">Canary（滚动预览版）</string>
+    <string name="update_channel_stable">正式版</string>
     <string name="update_check_now">立即检查</string>
     <string name="update_idle">尚未检查版本。</string>
     <string name="update_checking">正在检查最新版本…</string>

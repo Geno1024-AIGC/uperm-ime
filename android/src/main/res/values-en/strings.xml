@@ -24,6 +24,9 @@
 
     <string name="update_open">Check for updates</string>
     <string name="update_title">Check for updates</string>
+    <string name="update_channel_label">Update channel</string>
+    <string name="update_channel_canary">Canary (rolling preview)</string>
+    <string name="update_channel_stable">Stable</string>
     <string name="update_check_now">Check now</string>
     <string name="update_idle">No update check yet.</string>
     <string name="update_checking">Checking for the latest version…</string>

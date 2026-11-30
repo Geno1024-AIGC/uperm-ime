@@ -4,15 +4,19 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
 import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.update.UpdateChannel
 import com.geno1024.ai.upermime.update.UpdateError
 import com.geno1024.ai.upermime.update.UpdateState
 import com.geno1024.ai.upermime.update.UpdateViewModel
@@ -78,7 +82,39 @@ class UpdateActivity : ComponentActivity() {
             text = getString(R.string.update_mirror_save)
             setOnClickListener { viewModel.setMirrorPrefix(mirrorEdit.text.toString()) }
         }
+        val channelSpinner = Spinner(this).apply {
+            val labels = listOf(
+                getString(R.string.update_channel_canary),
+                getString(R.string.update_channel_stable),
+            )
+            adapter = ArrayAdapter(
+                this@UpdateActivity,
+                android.R.layout.simple_spinner_item,
+                labels,
+            ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            // Select first, then listen, so restoring the saved channel is not
+            // mistaken for a user change and does not trigger an extra request.
+            setSelection(viewModel.channel.ordinal)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>,
+                    view: View?,
+                    position: Int,
+                    id: Long,
+                ) = viewModel.setChannel(UpdateChannel.entries[position])
 
+                override fun onNothingSelected(parent: AdapterView<*>) = Unit
+            }
+        }
+
+        root.addView(
+            TextView(this).apply {
+                text = getString(R.string.update_channel_label)
+                textSize = 13f
+                setPadding(0, 0, 0, dp(4))
+            },
+        )
+        root.addView(channelSpinner)
         root.addView(statusText)
         root.addView(detailText)
         root.addView(progress)

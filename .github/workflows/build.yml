@@ -5,6 +5,11 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_stable:
+        description: Publish this build as a stable release
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -249,6 +254,87 @@ jobs:
           done
           if [ "$ok" -ne 1 ]; then
             echo "::error::canary release is not readable at tag $TAG: got name='$name', draft='$draft', expected '$expected'"
+            exit 1
+          fi
+
+          echo "Published https://github.com/$GH_REPO/releases/tag/$TAG"
+
+  stable:
+    name: Publish stable
+    needs: release
+    # Stable releases are intentional: dispatch the workflow with
+    # publish_stable enabled after the build has passed the same checks.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Only this job may write to the repository.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-release
+          path: apk
+
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.release.outputs.version_name }}
+          VERSION_NAME: ${{ needs.release.outputs.version_name }}
+          VERSION_CODE: ${{ needs.release.outputs.version_code }}
+          SHORT_SHA: ${{ needs.release.outputs.short_sha }}
+          FILE_NAME: ${{ needs.release.outputs.file_name }}
+          FULL_SHA: ${{ needs.release.outputs.head_sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mapfile -t built < <(find apk -maxdepth 1 -name '*.apk')
+          if [ "${#built[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one APK under apk/, found ${#built[@]}"
+            exit 1
+          fi
+          artifact="${built[0]}"
+
+          # A stable tag is immutable: publishing the same build twice is a
+          # no-op, never a replacement of an already-installable release.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to publish."
+            exit 0
+          fi
+
+          subject="$(git log -1 --pretty=%s)"
+          notes="$(printf 'Stable build #%s, version `%s` (versionCode `%s`), commit `%s`.\n\n%s\n\nSigned stable APK. Install it over an earlier build; Android verifies the signature.\n\nAsset: `%s`.' \
+            "$RUN_NUMBER" "$VERSION_NAME" "$VERSION_CODE" "$SHORT_SHA" "$subject" "$FILE_NAME")"
+
+          git tag "$TAG" "$FULL_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" "$artifact" \
+            --title "uPerm IME $VERSION_NAME" \
+            --notes "$notes"
+
+          # Anonymous API clients (including the app) must see a published,
+          # non-prerelease release before this job can report success.
+          ok=0
+          info=""
+          for attempt in 1 2 3 4 5 6; do
+            info="$(gh api "repos/$GH_REPO/releases/tags/$TAG" \
+              --jq '"\(.draft)\t\(.prerelease)"' 2>/dev/null || true)"
+            if [ "$info" = $'false\tfalse' ]; then
+              ok=1
+              break
+            fi
+            gh release edit "$TAG" --draft=false >/dev/null 2>&1 || true
+            sleep 5
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::stable release $TAG is not publicly readable: got '$info'"
             exit 1
           fi
 

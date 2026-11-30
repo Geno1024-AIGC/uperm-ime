@@ -29,6 +29,8 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
 
     val mirrorPrefix: String get() = settings.mirrorPrefix
 
+    val channel: UpdateChannel get() = settings.channel
+
     init {
         check()
     }
@@ -45,7 +47,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = UpdateState.Checking
         viewModelScope.launch {
             try {
-                val release = withContext(Dispatchers.IO) { checker.latest() }
+                val release = withContext(Dispatchers.IO) { checker.latest(channel) }
                 val current = installedVersion()
                 if (current == null) {
                     _state.value = UpdateState.Failed(UpdateError.VERSION)
@@ -54,7 +56,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = if (release.version > current) {
                     UpdateState.Available(
                         release,
-                        dismissed = settings.dismissedVersion == release.version.base,
+                        dismissed = settings.isDismissed(channel, release.version.base),
                     )
                 } else {
                     UpdateState.UpToDate(release.version)
@@ -110,12 +112,20 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismiss() {
         val available = _state.value as? UpdateState.Available ?: return
-        settings.dismissedVersion = available.release.version.base
+        settings.setDismissed(channel, available.release.version.base)
         _state.value = available.copy(dismissed = true)
     }
 
     fun setMirrorPrefix(prefix: String) {
         settings.mirrorPrefix = prefix
+    }
+
+    /** Switching stream is an explicit request, so it checks again right away. */
+    fun setChannel(value: UpdateChannel) {
+        if (value == channel || busy()) return
+        settings.channel = value
+        _state.value = UpdateState.Idle
+        check()
     }
 
     fun dismissError() {

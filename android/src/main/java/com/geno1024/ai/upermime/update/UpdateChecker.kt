@@ -30,17 +30,17 @@ class UpdateException(
  *
  * One request, no credentials: the unauthenticated GitHub API allows 60 calls
  * per hour per address, and the app checks at most every 30 minutes. The
- * rolling canary is a prerelease, so the channel filter is applied here;
- * candidates are ordered by `env` alone, never by publish time or `pack`.
+ * channel decides whether prereleases are considered; candidates are ordered
+ * by `env` alone, never by publish time or `pack`.
  */
 class UpdateChecker(
     private val endpoint: String = RELEASES_URL,
-    private val prerelease: Boolean = true,
     private val userAgent: String = USER_AGENT,
 ) {
-    suspend fun latest(): ReleaseInfo = withContext(Dispatchers.IO) { fetch() }
+    suspend fun latest(channel: UpdateChannel): ReleaseInfo =
+        withContext(Dispatchers.IO) { fetch(channel.prerelease) }
 
-    private fun fetch(): ReleaseInfo {
+    private fun fetch(prerelease: Boolean): ReleaseInfo {
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
