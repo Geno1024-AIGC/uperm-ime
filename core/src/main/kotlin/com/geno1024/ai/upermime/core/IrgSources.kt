@@ -167,19 +167,49 @@ object IrgSources {
         "kUnihanCore2020",
     )
 
-    /** Returns `ID = explanation` lines for every known source in [value]. */
-    fun describe(field: String, value: String): List<String> {
-        val ids = when (field) {
-            "kIRG_SSource" -> listOf("S")
-            "kIRG_UKSource" -> listOf("UK")
-            "kIRG_USource" -> listOf("UTC")
-            in SOURCE_FIELDS -> tokens(value).map { it.substringBefore('-') }
-            in SPECIFIER_FIELDS -> specifiers(value)
-            else -> emptyList()
+    /** Broad IRG source groups offered by the search page, in display order. */
+    private val GROUPS = linkedMapOf(
+        "G" to "中国大陆/新加坡 G 源",
+        "H" to "香港 H 源",
+        "J" to "日本 J 源",
+        "KP" to "朝鲜 KP 源",
+        "K" to "韩国 K 源",
+        "M" to "澳门 M 源",
+        "S" to "SAT S 源",
+        "UK" to "英国 UK 源",
+        "U" to "UTC U 源",
+        "T" to "台湾 T 源",
+        "V" to "越南 V 源",
+    )
+
+    fun groups(): List<Pair<String, String>> = GROUPS.map { (id, label) -> id to label }
+
+    /** True when a field's value carries an id from the selected source group. */
+    fun matches(group: String, field: String, value: String): Boolean {
+        if (group.isBlank()) return true
+        val ids = ids(field, value)
+        return when (group) {
+            "KP" -> ids.any { it == "P" || it.startsWith("KP") }
+            "K" -> ids.any { it == "K" || (it.startsWith("K") && !it.startsWith("KP")) }
+            "UK" -> ids.any { it == "UK" || it == "B" }
+            "U" -> ids.any { it == "U" || it == "UTC" }
+            else -> ids.any { it == group || it.startsWith(group) }
         }
-        return ids.mapNotNull { id ->
+    }
+
+    /** Returns `ID = explanation` lines for every known source in [value]. */
+    fun describe(field: String, value: String): List<String> =
+        ids(field, value).mapNotNull { id ->
             SOURCE_NAMES[id]?.let { explanation -> "$id = $explanation" }
         }.distinct()
+
+    private fun ids(field: String, value: String): List<String> = when (field) {
+        "kIRG_SSource" -> listOf("S")
+        "kIRG_UKSource" -> listOf("UK")
+        "kIRG_USource" -> listOf("UTC")
+        in SOURCE_FIELDS -> tokens(value).map { it.substringBefore('-') }
+        in SPECIFIER_FIELDS -> specifiers(value)
+        else -> emptyList()
     }
 
     private fun tokens(value: String): List<String> =

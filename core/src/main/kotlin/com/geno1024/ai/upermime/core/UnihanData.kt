@@ -58,18 +58,26 @@ class UnihanIndex internal constructor(
 
     /**
      * Searches values in every Unihan field, or only in [field] when given.
-     * Results are ordered by code point; every hit keeps its field name.
+     * [source] keeps only hits whose IRG source id belongs to that group, and
+     * [sort] chooses the visible ordering without changing what was found.
      */
-    fun search(query: String, field: String? = null): List<UnihanHit> {
+    fun search(
+        query: String,
+        field: String? = null,
+        source: String? = null,
+        sort: UnihanSort = UnihanSort.CODE_POINT,
+    ): List<UnihanHit> {
         val needle = UnihanData.fold(query).trim()
         if (needle.isEmpty()) return emptyList()
         val onlyField = field?.takeIf(String::isNotBlank)
+        val onlySource = source?.takeIf(String::isNotBlank)
         val result = ArrayList<UnihanHit>()
         for (codePoint in codePoints) {
             val foldedBlob = folded[codePoint] ?: continue
             if (!foldedBlob.contains(needle)) continue
             val foldedParts = foldedBlob.split(UnihanData.FIELD_SEPARATOR)
             val rawParts = records.getValue(codePoint).split(UnihanData.FIELD_SEPARATOR)
+            if (onlySource != null && !hasSource(onlySource, rawParts)) continue
             for (index in 0 until minOf(foldedParts.size, rawParts.size)) {
                 if (!foldedParts[index].contains(needle)) continue
                 val pair = rawParts[index]
@@ -77,14 +85,30 @@ class UnihanIndex internal constructor(
                 if (equals <= 0) continue
                 val hitField = pair.substring(0, equals)
                 if (onlyField != null && !hitField.equals(onlyField, ignoreCase = true)) continue
-                result += UnihanHit(
-                    codePoint = codePoint,
-                    field = hitField,
-                    value = pair.substring(equals + 1),
-                )
+                result += UnihanHit(codePoint, hitField, pair.substring(equals + 1))
             }
         }
-        return result
+        return when (sort) {
+            UnihanSort.CODE_POINT -> result
+            UnihanSort.FIELD -> result.sortedWith(
+                compareBy<UnihanHit> { it.field }.thenBy { it.codePoint }.thenBy { it.value },
+            )
+            UnihanSort.VALUE -> result.sortedWith(
+                compareBy<UnihanHit> { UnihanData.fold(it.value) }
+                    .thenBy { it.codePoint }
+                    .thenBy { it.field },
+            )
+        }
+    }
+
+    /** Source filtering is a property of the character, not of the matching field. */
+    private fun hasSource(group: String, parts: List<String>): Boolean = parts.any { pair ->
+        val equals = pair.indexOf('=')
+        equals > 0 && IrgSources.matches(
+            group,
+            pair.substring(0, equals),
+            pair.substring(equals + 1),
+        )
     }
 }
 

@@ -19,8 +19,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
 import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.core.IrgSources
 import com.geno1024.ai.upermime.core.UnihanHit
 import com.geno1024.ai.upermime.core.UnihanIndex
+import com.geno1024.ai.upermime.core.UnihanSort
 import com.geno1024.ai.upermime.unihan.UnihanSearchState
 import com.geno1024.ai.upermime.unihan.UnihanSearchViewModel
 
@@ -31,6 +33,8 @@ class UnihanSearchActivity : ComponentActivity() {
     private var readyIndex: UnihanIndex? = null
     private var queryEdit: EditText? = null
     private var fieldSpinner: Spinner? = null
+    private var sourceSpinner: Spinner? = null
+    private var sortSpinner: Spinner? = null
     private var countText: TextView? = null
     private var resultAdapter: ResultAdapter? = null
 
@@ -96,6 +100,8 @@ class UnihanSearchActivity : ComponentActivity() {
         readyIndex = null
         queryEdit = null
         fieldSpinner = null
+        sourceSpinner = null
+        sortSpinner = null
         countText = null
         resultAdapter = null
     }
@@ -116,6 +122,16 @@ class UnihanSearchActivity : ComponentActivity() {
                 override fun onNothingSelected(parent: AdapterView<*>) = Unit
             }
         }
+        sourceSpinner = spinner(
+            listOf(getString(R.string.search_source_all)) + IrgSources.groups().map { it.second },
+        )
+        sortSpinner = spinner(
+            listOf(
+                getString(R.string.search_sort_code_point),
+                getString(R.string.search_sort_field),
+                getString(R.string.search_sort_value),
+            ),
+        )
         queryEdit = EditText(this).apply {
             hint = getString(R.string.search_hint)
             isSingleLine = true
@@ -146,15 +162,36 @@ class UnihanSearchActivity : ComponentActivity() {
         }
 
         root.addView(fieldSpinner)
+        root.addView(sourceSpinner)
+        root.addView(sortSpinner)
         root.addView(queryEdit)
         root.addView(countText)
         root.addView(list)
     }
 
+    private fun spinner(labels: List<String>): Spinner = Spinner(this).apply {
+        adapter = ArrayAdapter(
+            this@UnihanSearchActivity,
+            android.R.layout.simple_spinner_item,
+            labels,
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) =
+                doSearch()
+
+            override fun onNothingSelected(parent: AdapterView<*>) = Unit
+        }
+    }
+
     private fun doSearch() {
         val position = fieldSpinner?.selectedItemPosition ?: 0
         val field = if (position <= 0) null else readyIndex?.fields?.getOrNull(position - 1)
-        viewModel.search(queryEdit?.text?.toString().orEmpty(), field)
+        val groups = IrgSources.groups()
+        val sourcePosition = sourceSpinner?.selectedItemPosition ?: 0
+        val source = groups.getOrNull(sourcePosition - 1)?.first
+        val sort = UnihanSort.entries.getOrNull(sortSpinner?.selectedItemPosition ?: 0)
+            ?: UnihanSort.CODE_POINT
+        viewModel.search(queryEdit?.text?.toString().orEmpty(), field, source, sort)
     }
 
     private fun dp(value: Int): Int =

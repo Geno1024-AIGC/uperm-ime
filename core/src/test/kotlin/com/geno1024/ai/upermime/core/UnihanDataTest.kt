@@ -114,4 +114,72 @@ class UnihanDataTest {
         assertEquals("", UnihanData.radicalDisplay(""))
         assertEquals("215.1", UnihanData.radicalDisplay("215.1"))
     }
+
+    @Test
+    fun filtersByIrgSourceAndSortsResults() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "unihan-sort-test-${System.nanoTime()}")
+        dir.mkdirs()
+        val file = File(dir, "index.tsv")
+        val separator = UnihanData.FIELD_SEPARATOR
+        val rows = listOf(
+            "4E2D" to listOf(
+                "kDefinition=central; center",
+                "kMandarin=zhong",
+                "kIRG_GSource=G0-2121",
+            ),
+            "4E00" to listOf(
+                "kDefinition=one",
+                "kMandarin=yi",
+                "kIRG_JSource=J0-1234",
+            ),
+            "4E8C" to listOf(
+                "kDefinition=two",
+                "kMandarin=er",
+                "kIRG_GSource=G1-1234",
+            ),
+        )
+        file.writeText(
+            rows.joinToString("\n") { (codePoint, fields) ->
+                listOf(
+                    codePoint,
+                    fields.joinToString(separator),
+                    fields.joinToString(separator) { UnihanData.fold(it.substringAfter('=')) },
+                ).joinToString("\t")
+            } + "\n",
+            Charsets.UTF_8,
+        )
+        val index = UnihanData.readIndex(file)
+
+        assertEquals(
+            listOf(UnihanHit(0x4E2D, "kDefinition", "central; center")),
+            index.search("central", source = "G"),
+        )
+        assertEquals(emptyList<UnihanHit>(), index.search("central", source = "J"))
+        assertEquals(
+            listOf(UnihanHit(0x4E00, "kDefinition", "one")),
+            index.search("one", source = "J"),
+        )
+        assertEquals(
+            listOf(UnihanHit(0x4E8C, "kDefinition", "two")),
+            index.search("two", source = "G"),
+        )
+
+        val byCodePoint = index.search("n")
+        val byField = index.search("n", sort = UnihanSort.FIELD)
+        assertEquals(
+            listOf("4E00", "4E2D", "4E2D"),
+            byCodePoint.map { it.codePoint.toString(16).uppercase() },
+        )
+        assertEquals(
+            listOf("kDefinition", "kDefinition", "kMandarin"),
+            byField.map { it.field },
+        )
+        assertEquals(
+            byField.sortedBy { UnihanData.fold(it.value) }.map { it.value },
+            index.search("n", sort = UnihanSort.VALUE).map { it.value },
+        )
+
+        file.delete()
+        dir.delete()
+    }
 }

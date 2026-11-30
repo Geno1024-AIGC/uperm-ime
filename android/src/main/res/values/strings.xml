@@ -96,6 +96,10 @@
     <string name="search_hit">%1$s  %2$s\n%3$s: %4$s</string>
     <string name="search_selected">已选中，回到输入框后点「上屏」即可</string>
     <string name="search_field_all">全部字段</string>
+    <string name="search_source_all">全部来源</string>
+    <string name="search_sort_code_point">按码点排序</string>
+    <string name="search_sort_field">按字段名排序</string>
+    <string name="search_sort_value">按内容排序</string>
 
     <string name="info_open">字符属性</string>
     <string name="info_title">字符属性</string>

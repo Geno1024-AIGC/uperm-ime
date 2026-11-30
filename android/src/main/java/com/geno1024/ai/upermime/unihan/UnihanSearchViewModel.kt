@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.geno1024.ai.upermime.core.UnihanHit
 import com.geno1024.ai.upermime.core.UnihanIndex
+import com.geno1024.ai.upermime.core.UnihanSort
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,11 +53,18 @@ class UnihanSearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun search(query: String, field: String? = null) {
+    fun search(
+        query: String,
+        field: String? = null,
+        source: String? = null,
+        sort: UnihanSort = UnihanSort.CODE_POINT,
+    ) {
         val loaded = index ?: return
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            val results = withContext(Dispatchers.Default) { loaded.search(query, field) }
+            val results = withContext(Dispatchers.Default) {
+                loaded.search(query, field, source, sort)
+            }
             _state.value = UnihanSearchState.Ready(loaded, results, query)
         }
     }
