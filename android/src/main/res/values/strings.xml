@@ -131,6 +131,9 @@
     <string name="info_error_surrogate">代理项不是独立字符</string>
     <string name="info_copy_char">复制字符</string>
     <string name="info_copy_code_point">复制码点</string>
+    <string name="info_copy_report">复制字符报告</string>
+    <string name="info_report_header">Unicode 字符报告\n%1$s  U+%2$s\n%3$s</string>
+    <string name="info_report_copied">字符报告已复制</string>
     <string name="info_favorite">收藏</string>
     <string name="info_unfavorite">取消收藏</string>
     <string name="info_handoff">交给输入法</string>
