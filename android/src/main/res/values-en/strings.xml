@@ -143,8 +143,8 @@
     <string name="info_open">Character info</string>
     <string name="info_title">Character info</string>
     <string name="info_hint">Type a character or code point, such as 中, 😀, 4E2D or U+4E2D</string>
-    <string name="info_back">← Previous character</string>
-    <string name="info_forward">Next character →</string>
+    <string name="info_previous_code_point">← Previous code point (-1)</string>
+    <string name="info_next_code_point">Next code point (+1) →</string>
     <string name="info_header">%1$s  %2$s</string>
     <string name="info_unicode_lines">%1$s\n%2$s\n%3$s</string>
     <string name="info_details_title">More properties</string>

@@ -59,8 +59,8 @@ class CharacterInfoActivity : ComponentActivity() {
     private lateinit var viewModel: CharacterInfoViewModel
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
-    private lateinit var backButton: Button
-    private lateinit var forwardButton: Button
+    private lateinit var previousButton: Button
+    private lateinit var nextButton: Button
     private lateinit var message: TextView
     private lateinit var header: TextView
     private lateinit var unicodeLines: TextView
@@ -113,11 +113,11 @@ class CharacterInfoActivity : ComponentActivity() {
                 }
             })
         }
-        backButton = actionButton(R.string.info_back) {
-            viewModel.back()?.let(::showInput)
+        previousButton = actionButton(R.string.info_previous_code_point) {
+            viewModel.previous()?.let(::showInput)
         }
-        forwardButton = actionButton(R.string.info_forward) {
-            viewModel.forward()?.let(::showInput)
+        nextButton = actionButton(R.string.info_next_code_point) {
+            viewModel.next()?.let(::showInput)
         }
         message = TextView(this).apply {
             textSize = 14f
@@ -181,7 +181,7 @@ class CharacterInfoActivity : ComponentActivity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(
-                    backButton.apply {
+                    previousButton.apply {
                         layoutParams = LinearLayout.LayoutParams(
                             0,
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -190,7 +190,7 @@ class CharacterInfoActivity : ComponentActivity() {
                     },
                 )
                 addView(
-                    forwardButton.apply {
+                    nextButton.apply {
                         layoutParams = LinearLayout.LayoutParams(
                             0,
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -233,8 +233,8 @@ class CharacterInfoActivity : ComponentActivity() {
             CharacterInfoState.Loading -> {
                 message.text = getString(R.string.unihan_loading)
                 setActionsEnabled(false)
-                backButton.isEnabled = false
-                forwardButton.isEnabled = false
+                previousButton.isEnabled = false
+                nextButton.isEnabled = false
                 detailsTitle.visibility = View.GONE
                 details.visibility = View.GONE
                 variantsTitle.visibility = View.GONE
@@ -247,8 +247,8 @@ class CharacterInfoActivity : ComponentActivity() {
             is CharacterInfoState.Ready -> {
                 currentState = state
                 setActionsEnabled(state.codePoint != null)
-                backButton.isEnabled = state.canGoBack
-                forwardButton.isEnabled = state.canGoForward
+                previousButton.isEnabled = state.canGoPrevious
+                nextButton.isEnabled = state.canGoNext
                 currentCodePoint = state.codePoint
                 currentCharacter = state.character
                 currentHex = state.codePoint?.let(::hex)
