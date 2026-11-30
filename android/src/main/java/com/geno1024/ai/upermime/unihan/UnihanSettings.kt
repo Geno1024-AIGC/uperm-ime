@@ -23,6 +23,10 @@ class UnihanSettings(context: Context) {
         get() = prefs.getInt(KEY_ENTRIES, 0)
         set(value) = prefs.edit { putInt(KEY_ENTRIES, value) }
 
+    var fields: Int
+        get() = prefs.getInt(KEY_FIELDS, 0)
+        set(value) = prefs.edit { putInt(KEY_FIELDS, value) }
+
     var downloadedAt: Long
         get() = prefs.getLong(KEY_DOWNLOADED_AT, 0L)
         set(value) = prefs.edit { putLong(KEY_DOWNLOADED_AT, value) }
@@ -35,6 +39,7 @@ class UnihanSettings(context: Context) {
         const val KEY_INDEX_FORMAT = "indexFormat"
         const val KEY_BYTES = "bytes"
         const val KEY_ENTRIES = "entries"
+        const val KEY_FIELDS = "fields"
         const val KEY_DOWNLOADED_AT = "downloadedAt"
     }
 }

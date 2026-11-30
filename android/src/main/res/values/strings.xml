@@ -56,7 +56,11 @@
     <string name="unihan_not_installed">未下载 Unihan 数据</string>
     <string name="unihan_not_installed_detail">键盘目前只显示区块、字符名和 Unicode 版本。</string>
     <string name="unihan_installed">Unihan 数据已就绪</string>
-    <string name="unihan_installed_detail">Unicode %1$s · %2$d 条记录 · 索引 %3$d KB</string>
+    <string name="unihan_installed_detail">Unicode %1$s · %2$d 条记录 · %3$d 个字段 · 索引 %4$d KB</string>
+    <string name="unihan_status_format">索引格式：%1$d</string>
+    <string name="unihan_status_source">官方来源：Unihan.zip（%1$d 字节）</string>
+    <string name="unihan_status_checksum">下载时已校验 SHA-256：%1$s</string>
+    <string name="unihan_status_downloaded">下载于：%1$s</string>
     <string name="unihan_download">下载（约 8 MB）</string>
     <string name="unihan_redownload">重新下载</string>
     <string name="unihan_delete">删除本机数据</string>

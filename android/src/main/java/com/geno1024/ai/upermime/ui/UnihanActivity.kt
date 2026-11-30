@@ -15,6 +15,9 @@ import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.unihan.UnihanRepository
 import com.geno1024.ai.upermime.unihan.UnihanState
 import com.geno1024.ai.upermime.unihan.UnihanViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Plain-View settings page for the optional, manually downloaded Unihan data. */
 class UnihanActivity : ComponentActivity() {
@@ -103,13 +106,35 @@ class UnihanActivity : ComponentActivity() {
             }
 
             is UnihanState.Installed -> {
+                val status = state.status
                 statusText.text = getString(R.string.unihan_installed)
-                detailText.text = getString(
-                    R.string.unihan_installed_detail,
-                    state.status.version,
-                    state.status.entries,
-                    state.status.bytes / 1024,
-                )
+                detailText.text = buildString {
+                    append(
+                        getString(
+                            R.string.unihan_installed_detail,
+                            status.version,
+                            status.entries,
+                            status.fields,
+                            status.bytes / 1024,
+                        ),
+                    )
+                    append('\n').append(
+                        getString(R.string.unihan_status_format, status.indexFormat),
+                    )
+                    append('\n').append(
+                        getString(R.string.unihan_status_source, status.sourceBytes),
+                    )
+                    append('\n').append(
+                        getString(R.string.unihan_status_checksum, status.sourceSha256),
+                    )
+                    append('\n').append(
+                        getString(
+                            R.string.unihan_status_downloaded,
+                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                                .format(Date(status.downloadedAt)),
+                        ),
+                    )
+                }
                 downloadButton.text = getString(R.string.unihan_redownload)
                 downloadButton.setOnClickListener { viewModel.download() }
                 deleteButton.setOnClickListener { viewModel.delete() }

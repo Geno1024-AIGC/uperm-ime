@@ -14,11 +14,12 @@ import java.security.MessageDigest
 /** Downloads the official Unihan.zip once, then keeps a searchable local index. */
 object UnihanRepository {
     const val VERSION = "18.0.0"
-    private const val INDEX_FORMAT = 2
-    private const val DOWNLOAD_URL = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
-    private const val EXPECTED_BYTES = 8_340_649L
-    private const val EXPECTED_SHA256 =
+    const val SOURCE_URL = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
+    const val EXPECTED_BYTES = 8_340_649L
+    const val EXPECTED_SHA256 =
         "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"
+    private const val INDEX_FORMAT = 2
+    private const val DOWNLOAD_URL = SOURCE_URL
     private const val USER_AGENT = "uPerm-IME-Unihan/1.0"
     private const val DIR_NAME = "unihan"
     private const val ZIP_NAME = "Unihan.zip"
@@ -32,8 +33,12 @@ object UnihanRepository {
         val installed: Boolean,
         val version: String?,
         val entries: Int,
+        val fields: Int,
         val bytes: Long,
+        val indexFormat: Int,
         val downloadedAt: Long,
+        val sourceBytes: Long = EXPECTED_BYTES,
+        val sourceSha256: String = EXPECTED_SHA256,
     )
 
     enum class Error { NETWORK, CHECKSUM, READ }
@@ -44,16 +49,19 @@ object UnihanRepository {
         val settings = UnihanSettings(context)
         val index = File(dir(context), INDEX_NAME)
         if (!index.isFile || settings.version != VERSION ||
-            settings.indexFormat != INDEX_FORMAT
+            settings.indexFormat != INDEX_FORMAT || settings.fields <= 0 ||
+            settings.bytes != index.length()
         ) {
             delete(context)
-            return Status(false, null, 0, 0L, 0L)
+            return Status(false, null, 0, 0, 0L, 0, 0L)
         }
         return Status(
             installed = true,
             version = settings.version,
             entries = settings.entries,
+            fields = settings.fields,
             bytes = index.length(),
+            indexFormat = settings.indexFormat,
             downloadedAt = settings.downloadedAt,
         )
     }
@@ -88,6 +96,7 @@ object UnihanRepository {
             settings.version = VERSION
             settings.indexFormat = INDEX_FORMAT
             settings.entries = loaded.entries.size
+            settings.fields = loaded.fields.size
             settings.bytes = index.length()
             settings.downloadedAt = System.currentTimeMillis()
             cache = loaded
