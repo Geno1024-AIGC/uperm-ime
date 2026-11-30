@@ -59,4 +59,34 @@ class CodePointShortcutsTest {
         assertEquals(listOf(0x4E00), restored.favorites())
         assertEquals(emptyList<Int>(), CodePointShortcuts.deserialize(null).recents())
     }
+
+    @Test
+    fun exportsAndMergesFavoritesBackup() {
+        val source = CodePointShortcuts()
+        source.record(0x4E2D)
+        source.toggleFavorite(0x4E2D)
+        source.toggleFavorite(0x1F600)
+        val json = source.exportFavorites()
+        assertTrue(json.contains("\"kind\":\"uperm-favorites\""))
+        assertTrue(json.contains("\"4E2D\""))
+        assertFalse(json.contains("\"r:\""))
+
+        val target = CodePointShortcuts()
+        target.toggleFavorite(0x4E00)
+        assertEquals(2, target.importFavorites(json))
+        assertEquals(listOf(0x4E00, 0x4E2D, 0x1F600), target.favorites())
+        assertEquals(0, target.importFavorites(json))
+
+        val ignored = CodePointShortcuts()
+        assertEquals(0, ignored.importFavorites(
+            "{\"kind\":\"uperm-favorites\",\"version\":1," +
+                "\"favorites\":[\"D800\",\"110000\",\"ZZZZ\"]}",
+        ))
+        assertEquals(emptyList<Int>(), ignored.favorites())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsForeignBackup() {
+        CodePointShortcuts().importFavorites("{\"kind\":\"other\",\"version\":1,\"favorites\":[]}")
+    }
 }

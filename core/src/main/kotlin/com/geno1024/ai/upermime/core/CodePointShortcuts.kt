@@ -38,9 +38,40 @@ class CodePointShortcuts {
         FAVORITE_KEY + favorites.joinToString(",") { hex(it) },
     ).joinToString("|")
 
+    /**
+     * Portable, dependency-free backup of favourites only. Recents stay local:
+     * they describe this device's history, not a collection worth sharing.
+     */
+    fun exportFavorites(): String =
+        "{\"kind\":\"uperm-favorites\",\"version\":$BACKUP_VERSION,\"favorites\":[" +
+            favorites.joinToString(",") { "\"${hex(it)}\"" } + "]}"
+
+    /** Merges a backup into the existing collection; returns the number added. */
+    fun importFavorites(json: String): Int {
+        val kind = BACKUP_KIND_REGEX.find(json)?.groupValues?.get(1)
+            ?: throw IllegalArgumentException("Not an uPerm favorites backup")
+        require(kind == "uperm-favorites") { "Not an uPerm favorites backup" }
+        val version = BACKUP_VERSION_REGEX.find(json)?.groupValues?.get(1)?.toIntOrNull()
+            ?: throw IllegalArgumentException("Backup version is missing")
+        require(version == BACKUP_VERSION) { "Unsupported favorites backup version: $version" }
+        val body = BACKUP_FAVORITES_REGEX.find(json)?.groupValues?.get(1)
+            ?: throw IllegalArgumentException("Backup has no favorites array")
+        var added = 0
+        BACKUP_CODE_REGEX.findAll(body).forEach { match ->
+            val codePoint = match.groupValues[1].toIntOrNull(16) ?: return@forEach
+            if (isValid(codePoint) && favorites.add(codePoint)) added++
+        }
+        return added
+    }
+
     companion object {
         private const val RECENT_KEY = "r:"
         private const val FAVORITE_KEY = "f:"
+        private const val BACKUP_VERSION = 1
+        private val BACKUP_KIND_REGEX = Regex("\"kind\"\\s*:\\s*\"([^\"]+)\"")
+        private val BACKUP_VERSION_REGEX = Regex("\"version\"\\s*:\\s*(\\d+)")
+        private val BACKUP_FAVORITES_REGEX = Regex("\"favorites\"\\s*:\\s*\\[([^\\]]*)\\]")
+        private val BACKUP_CODE_REGEX = Regex("\"([0-9A-Fa-f]{1,8})\"")
 
         fun deserialize(value: String?): CodePointShortcuts {
             val result = CodePointShortcuts()

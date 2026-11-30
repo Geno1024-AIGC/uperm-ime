@@ -72,6 +72,12 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, CharacterInfoActivity::class.java)) }
             },
         )
+        root.addView(
+            Button(this).apply {
+                text = getString(R.string.backup_open)
+                setOnClickListener { startActivity(Intent(this@MainActivity, FavoritesBackupActivity::class.java)) }
+            },
+        )
         setContentView(root)
         root.applySystemBarInsets()
     }
