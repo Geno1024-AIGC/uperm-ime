@@ -60,6 +60,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
         data object SearchUnihan : KeyAction
 
+        data object SearchNames : KeyAction
+
         data object ShowCharacterInfo : KeyAction
 
         data object BackupFavorites : KeyAction
@@ -287,6 +289,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                 quickChip(getString(R.string.quick_recent), KeyAction.ShowRecent)
                 quickChip(getString(R.string.quick_favorites), KeyAction.ShowFavorites)
                 quickChip(getString(R.string.quick_search), KeyAction.SearchUnihan)
+                quickChip(getString(R.string.quick_name), KeyAction.SearchNames)
                 quickChip(getString(R.string.quick_info), KeyAction.ShowCharacterInfo)
                 quickChip(getString(R.string.quick_backup), KeyAction.BackupFavorites)
                 quickChip(getString(R.string.quick_wheel), KeyAction.WheelSettings)

@@ -48,6 +48,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.NameSearchActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.CharacterInfoActivity"
             android:exported="false" />
 

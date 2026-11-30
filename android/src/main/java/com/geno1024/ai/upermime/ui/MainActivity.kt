@@ -68,6 +68,12 @@ class MainActivity : Activity() {
         )
         root.addView(
             Button(this).apply {
+                text = getString(R.string.name_search_open)
+                setOnClickListener { startActivity(Intent(this@MainActivity, NameSearchActivity::class.java)) }
+            },
+        )
+        root.addView(
+            Button(this).apply {
                 text = getString(R.string.info_open)
                 setOnClickListener { startActivity(Intent(this@MainActivity, CharacterInfoActivity::class.java)) }
             },

@@ -15,10 +15,12 @@ import com.geno1024.ai.upermime.core.UnicodeInputEngine
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
 import com.geno1024.ai.upermime.ui.CharacterInfoActivity
 import com.geno1024.ai.upermime.ui.FavoritesBackupActivity
+import com.geno1024.ai.upermime.ui.NameSearchActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
 import com.geno1024.ai.upermime.ui.UnihanSearchActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
 import com.geno1024.ai.upermime.ui.WheelSettingsActivity
+import com.geno1024.ai.upermime.names.NameIndexRepository
 import com.geno1024.ai.upermime.unihan.UnihanRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,10 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
         // Index loading is disk I/O; do it once off the main thread so the
         // first CJK character never stalls the keyboard.
         scope.launch {
-            withContext(Dispatchers.IO) { UnihanRepository.preload(this@UnicodeImeService) }
+            withContext(Dispatchers.IO) {
+                UnihanRepository.preload(this@UnicodeImeService)
+                NameIndexRepository.preload(this@UnicodeImeService)
+            }
             render()
         }
     }
@@ -122,6 +127,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             KeyAction.CopyCodePoint -> copyCodePoint()
             KeyAction.ToggleFavorite -> toggleFavorite()
             KeyAction.SearchUnihan -> openUnihanSearch()
+            KeyAction.SearchNames -> openActivity(NameSearchActivity::class.java)
             KeyAction.ShowCharacterInfo -> openCharacterInfo()
             KeyAction.BackupFavorites -> openActivity(FavoritesBackupActivity::class.java)
             KeyAction.WheelSettings -> openActivity(WheelSettingsActivity::class.java)

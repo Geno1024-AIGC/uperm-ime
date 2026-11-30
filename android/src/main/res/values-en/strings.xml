@@ -95,6 +95,7 @@
     <string name="quick_info">Info</string>
     <string name="quick_backup">Backup</string>
     <string name="quick_wheel">Feel</string>
+    <string name="quick_name">Name</string>
 
     <string name="search_open">Unihan search</string>
     <string name="search_title">Unihan search</string>
@@ -109,6 +110,30 @@
     <string name="search_sort_code_point">Sort by code point</string>
     <string name="search_sort_field">Sort by field name</string>
     <string name="search_sort_value">Sort by content</string>
+
+    <string name="name_search_open">Name search</string>
+    <string name="name_search_title">Character name search</string>
+    <string name="name_search_intro">Manually download the official Unicode 18.0.0 UnicodeData.txt from unicode.org. After byte count and SHA-256 verification, a compact local index is built for searching names. Typing by code point works without it. Deleting removes the local data.</string>
+    <string name="name_search_loading">Reading the local index…</string>
+    <string name="name_search_not_installed">Name index not installed</string>
+    <string name="name_search_not_installed_detail">Download the official UnicodeData.txt to search by name. Code point entry is unaffected.</string>
+    <string name="name_installed">Name index ready</string>
+    <string name="name_installed_detail">Unicode %1$s; names: %2$d; index: %3$d KB; source bytes: %4$d</string>
+    <string name="name_status_checksum">SHA-256 verified at download: %1$s</string>
+    <string name="name_status_downloaded">Downloaded: %1$s</string>
+    <string name="name_download">Download name data (about 2 MB)</string>
+    <string name="name_redownload">Download again</string>
+    <string name="name_delete">Delete local data</string>
+    <string name="name_downloading">Downloading and indexing: %1$d%%</string>
+    <string name="name_error_network">Download failed: network unavailable.</string>
+    <string name="name_error_checksum">Download failed: verification failed; discarded.</string>
+    <string name="name_error_read">Could not process UnicodeData.txt. Try again.</string>
+    <string name="name_error_detail">Local data is unchanged. Retry or try another network.</string>
+    <string name="name_retry">Retry download</string>
+    <string name="name_search_hint">Type part of an English name, such as GRINNING</string>
+    <string name="name_search_count">Results: %1$d. Showing at most 500.</string>
+    <string name="name_search_hit">%1$s  %2$s\n%3$s</string>
+    <string name="name_search_selected">Selected. Return to the text field and tap Commit.</string>
 
     <string name="info_open">Character info</string>
     <string name="info_title">Character info</string>

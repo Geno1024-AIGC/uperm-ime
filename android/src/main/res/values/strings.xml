@@ -95,6 +95,7 @@
     <string name="quick_info">属性</string>
     <string name="quick_backup">备份</string>
     <string name="quick_wheel">手感</string>
+    <string name="quick_name">名称</string>
 
     <string name="search_open">Unihan 查找</string>
     <string name="search_title">Unihan 查找</string>
@@ -109,6 +110,30 @@
     <string name="search_sort_code_point">按码点排序</string>
     <string name="search_sort_field">按字段名排序</string>
     <string name="search_sort_value">按内容排序</string>
+
+    <string name="name_search_open">名称检索</string>
+    <string name="name_search_title">字符名称检索</string>
+    <string name="name_search_intro">从 unicode.org 手动下载 Unicode 18.0.0 官方 UnicodeData.txt，校验字节数与 SHA-256 后在本地建立轻量索引。按英文名称片段查找字符；不下载也不影响码点输入。删除会移除本机数据。</string>
+    <string name="name_search_loading">正在读取本地索引…</string>
+    <string name="name_search_not_installed">名称索引未安装</string>
+    <string name="name_search_not_installed_detail">下载官方 UnicodeData.txt 后才能按名称检索。码点输入不受影响。</string>
+    <string name="name_installed">名称索引已就绪</string>
+    <string name="name_installed_detail">Unicode %1$s；名称 %2$d 条；索引 %3$d KB；来源 %4$d 字节</string>
+    <string name="name_status_checksum">下载时已校验 SHA-256：%1$s</string>
+    <string name="name_status_downloaded">下载时间：%1$s</string>
+    <string name="name_download">下载名称数据（约 2 MB）</string>
+    <string name="name_redownload">重新下载</string>
+    <string name="name_delete">删除本机数据</string>
+    <string name="name_downloading">下载并建立索引：%1$d%%</string>
+    <string name="name_error_network">下载失败：网络不可用。</string>
+    <string name="name_error_checksum">下载失败：校验未通过，已丢弃。</string>
+    <string name="name_error_read">无法处理 UnicodeData.txt，请重试。</string>
+    <string name="name_error_detail">本机数据未改变，可重试或换一个网络。</string>
+    <string name="name_retry">重试下载</string>
+    <string name="name_search_hint">输入英文名称片段，例如 GRINNING</string>
+    <string name="name_search_count">结果：%1$d；最多显示 500 条</string>
+    <string name="name_search_hit">%1$s  %2$s\n%3$s</string>
+    <string name="name_search_selected">已选中，回到输入框后点「上屏」即可</string>
 
     <string name="info_open">字符属性</string>
     <string name="info_title">字符属性</string>
