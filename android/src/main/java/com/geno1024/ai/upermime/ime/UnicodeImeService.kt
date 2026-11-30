@@ -12,7 +12,9 @@ import android.widget.Toast
 import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.core.CodePointShortcuts
 import com.geno1024.ai.upermime.core.UnicodeInputEngine
+import com.geno1024.ai.upermime.settings.AppearanceSettings
 import com.geno1024.ai.upermime.shortcuts.CodePointPreferences
+import com.geno1024.ai.upermime.ui.AppearanceSettingsActivity
 import com.geno1024.ai.upermime.ui.CharacterInfoActivity
 import com.geno1024.ai.upermime.ui.FavoritesBackupActivity
 import com.geno1024.ai.upermime.ui.NameSearchActivity
@@ -40,11 +42,13 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var preferences: CodePointPreferences
     private lateinit var shortcuts: CodePointShortcuts
+    private lateinit var appearanceSettings: AppearanceSettings
 
     override fun onCreate() {
         super.onCreate()
         preferences = CodePointPreferences(this)
         shortcuts = preferences.load()
+        appearanceSettings = AppearanceSettings(this)
         // Index loading is disk I/O; do it once off the main thread so the
         // first CJK character never stalls the keyboard.
         scope.launch {
@@ -131,6 +135,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             KeyAction.ShowCharacterInfo -> openCharacterInfo()
             KeyAction.BackupFavorites -> openActivity(FavoritesBackupActivity::class.java)
             KeyAction.WheelSettings -> openActivity(WheelSettingsActivity::class.java)
+            KeyAction.AppearanceSettings -> openActivity(AppearanceSettingsActivity::class.java)
             is KeyAction.SelectCodePoint -> {
                 engine.setCodePoint(action.codePoint)
                 remember(action.codePoint)
@@ -260,6 +265,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
     }
 
     private fun render() {
+        keyboard?.applyAppearance(appearanceSettings.load())
         keyboard?.render(engine.state(), UnihanRepository.cachedEntries(), shortcuts)
     }
 }

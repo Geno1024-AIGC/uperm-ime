@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">uPerm IME</string>
     <string name="ime_label">Unicode Code Point IME</string>
+    <string name="ime_detail_block">Block</string>
+    <string name="ime_detail_name">Name</string>
+    <string name="ime_detail_unicode">Unicode</string>
+    <string name="ime_detail_han">Han</string>
 
     <string name="ime_prefix_u">U+</string>
     <string name="ime_prefix_hex">0x</string>
@@ -95,6 +99,7 @@
     <string name="quick_info">Info</string>
     <string name="quick_backup">Backup</string>
     <string name="quick_wheel">Feel</string>
+    <string name="quick_look">Look</string>
     <string name="quick_name">Name</string>
 
     <string name="search_open">Unihan search</string>
@@ -188,4 +193,14 @@
     <string name="wheel_settings_reverse">Reverse scrolling</string>
     <string name="wheel_settings_haptics">Haptic tick per character</string>
     <string name="wheel_settings_reset">Reset to defaults</string>
+
+    <string name="appearance_settings_open">Keyboard appearance</string>
+    <string name="appearance_settings_title">Keyboard appearance</string>
+    <string name="appearance_settings_hint">Changes apply on the next key or input view. The palette and text scale are saved immediately.</string>
+    <string name="appearance_theme_label">Palette</string>
+    <string name="appearance_theme_dark">Dark</string>
+    <string name="appearance_theme_light">Light</string>
+    <string name="appearance_theme_system">Follow system</string>
+    <string name="appearance_scale_value">Text size: %1$d%%</string>
+    <string name="appearance_reset">Reset appearance</string>
 </resources>

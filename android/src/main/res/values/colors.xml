@@ -9,6 +9,15 @@
     <color name="ime_key_bg">#FF303134</color>
     <color name="ime_key_pressed">#FF5F6368</color>
     <color name="ime_key_stroke">#FF3C4043</color>
+    <color name="ime_background_light">#FFF1F3F4</color>
+    <color name="ime_preview_light">#FF202124</color>
+    <color name="ime_character_light">#FF202124</color>
+    <color name="ime_error_light">#FFB3261E</color>
+    <color name="ime_info_light">#FF5F6368</color>
+    <color name="ime_key_text_light">#FF202124</color>
+    <color name="ime_key_bg_light">#FFFFFFFF</color>
+    <color name="ime_key_pressed_light">#FFDADCE0</color>
+    <color name="ime_key_stroke_light">#FFC0C4C9</color>
     <color name="search_result_text">#FF202124</color>
     <color name="info_link">#FF1A73E8</color>
 </resources>

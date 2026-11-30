@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">uPerm IME</string>
     <string name="ime_label">Unicode 码点输入法</string>
+    <string name="ime_detail_block">区块</string>
+    <string name="ime_detail_name">名称</string>
+    <string name="ime_detail_unicode">版本</string>
+    <string name="ime_detail_han">汉字</string>
 
     <string name="ime_prefix_u">U+</string>
     <string name="ime_prefix_hex">0x</string>
@@ -95,6 +99,7 @@
     <string name="quick_info">属性</string>
     <string name="quick_backup">备份</string>
     <string name="quick_wheel">手感</string>
+    <string name="quick_look">外观</string>
     <string name="quick_name">名称</string>
 
     <string name="search_open">Unihan 查找</string>
@@ -188,4 +193,14 @@
     <string name="wheel_settings_reverse">反向滚动</string>
     <string name="wheel_settings_haptics">跨字符时振动</string>
     <string name="wheel_settings_reset">恢复默认手感</string>
+
+    <string name="appearance_settings_open">键盘外观设置</string>
+    <string name="appearance_settings_title">键盘外观设置</string>
+    <string name="appearance_settings_hint">配色和字号即时生效；下一次按键或重新唤起键盘即可看到新样式。</string>
+    <string name="appearance_theme_label">配色</string>
+    <string name="appearance_theme_dark">深色</string>
+    <string name="appearance_theme_light">浅色</string>
+    <string name="appearance_theme_system">跟随系统</string>
+    <string name="appearance_scale_value">字号：%1$d%%</string>
+    <string name="appearance_reset">恢复默认外观</string>
 </resources>

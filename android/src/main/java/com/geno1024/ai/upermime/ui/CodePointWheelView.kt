@@ -15,6 +15,7 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.core.KeyboardAppearance
 import com.geno1024.ai.upermime.core.WheelFeel
 import com.geno1024.ai.upermime.settings.WheelSettings
 import kotlin.math.abs
@@ -43,8 +44,8 @@ class CodePointWheelView(context: Context) : View(context) {
     var onTap: (() -> Unit)? = null
 
     private val radius = 4
-    private val itemWidth: Float
-    private val baseTextSize: Float
+    private var itemWidth: Float = 0f
+    private var baseTextSize: Float = 0f
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val settings = WheelSettings(context)
     private var activeFeel: WheelFeel = settings.load()
@@ -53,7 +54,7 @@ class CodePointWheelView(context: Context) : View(context) {
         typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.CENTER
     }
-    private val foreground = context.getColor(R.color.ime_character)
+    private var foreground: Int = 0
 
     /** The code point that sits at `offset == 0` while a gesture is active. */
     private var anchor = 0
@@ -74,20 +75,28 @@ class CodePointWheelView(context: Context) : View(context) {
     private data class Sample(val time: Long, val x: Float)
 
     init {
+        contentDescription = "Code point wheel"
+        isClickable = true
+        applyAppearance(KeyboardAppearance())
+    }
+
+    /** Applies the saved palette and text scale; callers may call it again. */
+    fun applyAppearance(appearance: KeyboardAppearance) {
         val metrics = resources.displayMetrics
         val compact = resources.configuration.screenHeightDp < 600
+        val scale = appearance.normalized().textScale
         itemWidth = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             if (compact) 46f else 54f,
             metrics,
-        )
+        ) * scale
         baseTextSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             if (compact) 32f else 40f,
             metrics,
-        )
-        contentDescription = "Code point wheel"
-        isClickable = true
+        ) * scale
+        foreground = KeyboardColors.resolve(context, appearance.theme).character
+        invalidate()
     }
 
     override fun performClick(): Boolean {

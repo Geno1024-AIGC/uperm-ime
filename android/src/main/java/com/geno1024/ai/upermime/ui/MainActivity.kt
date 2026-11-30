@@ -90,6 +90,14 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, WheelSettingsActivity::class.java)) }
             },
         )
+        root.addView(
+            Button(this).apply {
+                text = getString(R.string.appearance_settings_open)
+                setOnClickListener {
+                    startActivity(Intent(this@MainActivity, AppearanceSettingsActivity::class.java))
+                }
+            },
+        )
         setContentView(root)
         root.applySystemBarInsets()
     }

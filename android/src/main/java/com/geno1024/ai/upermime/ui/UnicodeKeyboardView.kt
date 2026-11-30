@@ -3,6 +3,9 @@ package com.geno1024.ai.upermime.ui
 import android.content.Context
 import android.graphics.Insets
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.icu.lang.UCharacter
 import android.os.Build
 import android.text.TextUtils
@@ -18,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.geno1024.ai.upermime.R
 import com.geno1024.ai.upermime.core.CodePointShortcuts
+import com.geno1024.ai.upermime.core.KeyboardAppearance
 import com.geno1024.ai.upermime.core.UnicodeInputState
 import com.geno1024.ai.upermime.core.UnicodeMetadata
 import com.geno1024.ai.upermime.core.UnicodeParseError
@@ -68,6 +72,8 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
         data object WheelSettings : KeyAction
 
+        data object AppearanceSettings : KeyAction
+
         data class SelectCodePoint(val codePoint: Int) : KeyAction
     }
 
@@ -88,6 +94,11 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
     private var shortcuts = CodePointShortcuts()
     private var currentCodePoint: Int? = null
+
+    private var appearance: KeyboardAppearance = KeyboardAppearance()
+    private var appliedAppearance: KeyboardAppearance? = null
+    private var palette: KeyboardPalette = KeyboardColors.resolve(context, appearance.theme)
+    private var keyDrawable: Drawable = keyBackground(palette)
 
     private enum class QuickMode { ACTIONS, RECENT, FAVORITES }
 
@@ -123,6 +134,83 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
         addView(preview())
         addView(keyArea())
+        applyAppearance(appearance)
+    }
+
+    /** Applies the saved palette and text scale to every child and the wheel. */
+    fun applyAppearance(value: KeyboardAppearance) {
+        val normalized = value.normalized()
+        if (appliedAppearance == normalized) return
+        appliedAppearance = normalized
+        appearance = normalized
+        palette = KeyboardColors.resolve(context, appearance.theme)
+        keyDrawable = keyBackground(palette)
+        setBackgroundColor(palette.background)
+        wheel.applyAppearance(appearance)
+        applyStyles(this)
+        layoutParams?.height = keyboardHeightPx()
+        requestLayout()
+    }
+
+    private fun applyStyles(view: View) {
+        val tag = view.tag as? String
+        if (tag != null) {
+            val parts = tag.split(':')
+            val kind = parts[0]
+            val size = parts.getOrNull(1)?.toFloatOrNull()
+            when {
+                kind == "key" && size != null -> {
+                    view.background = keyDrawable
+                    (view as? TextView)?.run {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, size * appearance.textScale)
+                        setTextColor(palette.keyText)
+                    }
+                }
+
+                kind == "preview" && size != null -> (view as? TextView)?.setTextSize(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    size * appearance.textScale,
+                )
+
+                kind == "detailLabel" && size != null -> (view as? TextView)?.run {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, size * appearance.textScale)
+                    setTextColor(palette.info)
+                }
+
+                kind == "detailValue" && size != null ->
+                    (view as? TextView)?.setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        size * appearance.textScale,
+                    )
+
+                kind == "keyRow" && size != null -> view.layoutParams?.height =
+                    dp((size * appearance.textScale).roundToInt())
+
+                kind == "quickPanel" && size != null -> view.layoutParams?.height =
+                    dp((size * appearance.textScale).roundToInt())
+
+                kind == "wheel" && size != null -> view.layoutParams?.height =
+                    dp((size * appearance.textScale).roundToInt())
+
+                kind == "detailRow" && size != null -> view.layoutParams?.height =
+                    dp((size * appearance.textScale).roundToInt())
+            }
+        }
+        if (view is ViewGroup) {
+            (0 until view.childCount).forEach { index -> applyStyles(view.getChildAt(index)) }
+        }
+    }
+
+    private fun keyBackground(colors: KeyboardPalette): Drawable {
+        fun shape(color: Int): GradientDrawable = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(8).toFloat()
+            setStroke(dp(1), colors.keyStroke)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), shape(colors.keyPressed))
+            addState(intArrayOf(), shape(colors.keyBackground))
+        }
     }
 
     /**
@@ -181,9 +269,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         currentCodePoint = state.codePoint
         rawText.text = state.raw.ifEmpty { "—" }
         rawText.setTextColor(
-            context.getColor(
-                if (state.error != null && !state.isEmpty) R.color.ime_error else R.color.ime_preview,
-            ),
+            if (state.error != null && !state.isEmpty) palette.error else palette.preview,
         )
         wheel.codePoint = state.codePoint
 
@@ -205,7 +291,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                     null,
                     null,
                 ),
-                R.color.ime_error,
+                palette.error,
             )
 
             codePoint != null -> {
@@ -229,11 +315,11 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                         age?.let { "Unicode $it" },
                         unihan?.get(codePoint)?.let(UnihanData::summary),
                     ),
-                    R.color.ime_info,
+                    palette.info,
                 )
             }
 
-            else -> setDetail(emptyList(), R.color.ime_info)
+            else -> setDetail(emptyList(), palette.info)
         }
         renderQuickPanel()
     }
@@ -293,6 +379,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                 quickChip(getString(R.string.quick_info), KeyAction.ShowCharacterInfo)
                 quickChip(getString(R.string.quick_backup), KeyAction.BackupFavorites)
                 quickChip(getString(R.string.quick_wheel), KeyAction.WheelSettings)
+                quickChip(getString(R.string.quick_look), KeyAction.AppearanceSettings)
                 quickChip(getString(R.string.quick_close), KeyAction.QuickPanel)
             }
 
@@ -319,38 +406,34 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
     }
 
     private fun quickChip(label: String, action: KeyAction? = null, enabled: Boolean = true) {
-        quickRow.addView(
-            TextView(context).apply {
-                text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11f else 12f)
-                setTextColor(context.getColor(R.color.ime_key_text))
-                setBackgroundResource(R.drawable.key_background)
-                gravity = Gravity.CENTER
-                setPadding(dp(8), 0, dp(8), 0)
-                isEnabled = enabled
-                isClickable = enabled && action != null
-                alpha = if (enabled) 1f else 0.4f
-                if (enabled && action != null) {
-                    setOnClickListener { listener?.onKey(action) }
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                ).apply { setMargins(0, 0, dp(6), 0) }
-            },
-        )
+        val chip = TextView(context).apply {
+            text = label
+            tag = "key:${if (compact) 11 else 12}"
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), 0)
+            isEnabled = enabled
+            isClickable = enabled && action != null
+            alpha = if (enabled) 1f else 0.4f
+            if (enabled && action != null) {
+                setOnClickListener { listener?.onKey(action) }
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
+            ).apply { setMargins(0, 0, dp(6), 0) }
+        }
+        applyStyles(chip)
+        quickRow.addView(chip)
     }
 
     private fun shortcutLabel(codePoint: Int): String =
         "${String(Character.toChars(codePoint))} ${hex(codePoint)}"
 
-    private fun setDetail(values: List<String?>, colorRes: Int) {
+    private fun setDetail(values: List<String?>, color: Int) {
         detailValues.forEachIndexed { index, view ->
             val value = values.getOrNull(index)
             view.text = value.orEmpty()
-            view.setTextColor(
-                context.getColor(if (value == null) R.color.ime_info else colorRes),
-            )
+            view.setTextColor(if (value == null) palette.info else color)
         }
         detailBox.visibility = if (values.isEmpty()) View.GONE else View.VISIBLE
         if (values.isNotEmpty() != detailVisible) {
@@ -372,8 +455,11 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         } else {
             (screenDp * 0.38f).toInt().coerceIn(240, 320)
         }
-        val quickDp = if (quickMode == null) 0 else if (compact) 34 else 38
-        return dp(desiredDp + quickDp + if (detailVisible) detailRowDp * detailLineCount else 0) + navBarBottom
+        val scale = appearance.textScale
+        val quickDp = if (quickMode == null) 0f else (if (compact) 34 else 38) * scale
+        val detailDp = detailRowDp.toFloat() * scale * detailLineCount
+        val totalDp = desiredDp.toFloat() + quickDp + if (detailVisible) detailDp else 0f
+        return dp(totalDp.roundToInt()) + navBarBottom
     }
 
     /** Monospace digits, draggable wheel, quick panel and fixed metadata rows. */
@@ -387,14 +473,14 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
         rawText.apply {
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(context.getColor(R.color.ime_preview))
+            tag = "preview:15"
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         addView(rawText)
 
+        wheel.tag = "wheel:${if (compact) 52 else 72}"
         wheel.layoutParams = LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(if (compact) 52 else 72),
@@ -402,6 +488,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
         addView(wheel)
 
         quickPanel = HorizontalScrollView(context).apply {
+            tag = "quickPanel:${if (compact) 34 else 38}"
             layoutParams = LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(if (compact) 34 else 38),
@@ -431,16 +518,21 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
         visibility = View.GONE
-        arrayOf("Block", "Name", "Unicode", "Han").forEachIndexed { index, label ->
+        listOf(
+            R.string.ime_detail_block,
+            R.string.ime_detail_name,
+            R.string.ime_detail_unicode,
+            R.string.ime_detail_han,
+        ).forEachIndexed { index, labelRes ->
             addView(
                 LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
+                    tag = "detailRow:$detailRowDp"
                     layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(detailRowDp))
                     addView(
                         TextView(context).apply {
-                            text = label
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 9f else 10f)
-                            setTextColor(context.getColor(R.color.ime_info))
+                            text = getString(labelRes)
+                            tag = "detailLabel:${if (compact) 9 else 10}"
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
                             layoutParams = LinearLayout.LayoutParams(
                                 dp(44),
@@ -450,7 +542,7 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
                     )
                     addView(
                         detailValues[index].apply {
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 11f)
+                            tag = "detailValue:${if (compact) 10 else 11}"
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
@@ -493,26 +585,25 @@ class UnicodeKeyboardView(context: Context) : LinearLayout(context) {
 
     private fun row(vararg keys: Key): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
+        tag = "keyRow:${if (compact) 30 else 36}"
         layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (compact) 30 else 36))
         keys.forEach { key ->
-            addView(
-                TextView(context).apply {
-                    text = key.label
-                    gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 16f)
-                    setTextColor(context.getColor(R.color.ime_key_text))
-                    setBackgroundResource(R.drawable.key_background)
-                    isClickable = true
-                    layoutParams = LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        key.weight,
-                    ).apply {
-                        setMargins(dp(2), dp(2), dp(2), dp(2))
-                    }
-                    setOnClickListener { listener?.onKey(key.action) }
-                },
-            )
+            val view = TextView(context).apply {
+                text = key.label
+                tag = "key:${if (compact) 14 else 16}"
+                gravity = Gravity.CENTER
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    key.weight,
+                ).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                setOnClickListener { listener?.onKey(key.action) }
+            }
+            applyStyles(view)
+            addView(view)
         }
     }
 
