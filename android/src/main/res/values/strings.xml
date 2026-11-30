@@ -100,8 +100,12 @@
     <string name="info_open">字符属性</string>
     <string name="info_title">字符属性</string>
     <string name="info_hint">输入字符或码点即自动查询，如 中、😀、4E2D、U+4E2D</string>
+    <string name="info_back">← 上一个字符</string>
+    <string name="info_forward">下一个字符 →</string>
     <string name="info_header">%1$s  %2$s</string>
     <string name="info_unicode_lines">%1$s\n%2$s\n%3$s</string>
+    <string name="info_details_title">详细属性</string>
+    <string name="info_detail">%1$s: %2$s</string>
     <string name="info_variants_title">关联字符</string>
     <string name="info_variant_link">%1$s → %2$s %3$s</string>
     <string name="info_fields_title">Unihan 字段（%1$d）</string>

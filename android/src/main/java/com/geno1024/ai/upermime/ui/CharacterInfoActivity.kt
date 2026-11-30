@@ -35,6 +35,7 @@ import com.geno1024.ai.upermime.character.CharacterInfoViewModel
 import com.geno1024.ai.upermime.core.CodePointLinks
 import com.geno1024.ai.upermime.core.CodePointRef
 import com.geno1024.ai.upermime.core.IrgSources
+import com.geno1024.ai.upermime.core.UnicodeDetails
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import com.geno1024.ai.upermime.core.UnihanFieldValue
 import com.geno1024.ai.upermime.core.UnihanFields
@@ -55,15 +56,20 @@ class CharacterInfoActivity : ComponentActivity() {
     private lateinit var viewModel: CharacterInfoViewModel
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
+    private lateinit var backButton: Button
+    private lateinit var forwardButton: Button
     private lateinit var message: TextView
     private lateinit var header: TextView
     private lateinit var unicodeLines: TextView
+    private lateinit var detailsTitle: TextView
+    private lateinit var details: LinearLayout
     private lateinit var variantsTitle: TextView
     private lateinit var variants: LinearLayout
     private lateinit var fieldsTitle: TextView
     private lateinit var fields: LinearLayout
     private lateinit var copyChar: Button
     private lateinit var copyCodePoint: Button
+    private lateinit var copyReport: Button
     private lateinit var favorite: Button
     private lateinit var handoff: Button
 
@@ -71,6 +77,7 @@ class CharacterInfoActivity : ComponentActivity() {
     private var currentCodePoint: Int? = null
     private var currentCharacter: String? = null
     private var currentHex: String? = null
+    private var currentState: CharacterInfoState.Ready? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,6 +108,12 @@ class CharacterInfoActivity : ComponentActivity() {
                 }
             })
         }
+        backButton = actionButton(R.string.info_back) {
+            viewModel.back()?.let(::showInput)
+        }
+        forwardButton = actionButton(R.string.info_forward) {
+            viewModel.forward()?.let(::showInput)
+        }
         message = TextView(this).apply {
             textSize = 14f
             setPadding(0, dp(8), 0, dp(4))
@@ -116,6 +129,13 @@ class CharacterInfoActivity : ComponentActivity() {
             setTextColor(context.getColor(R.color.search_result_text))
             setPadding(0, 0, 0, dp(12))
         }
+        detailsTitle = TextView(this).apply {
+            text = getString(R.string.info_details_title)
+            textSize = 16f
+            setTextColor(context.getColor(R.color.search_result_text))
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         variantsTitle = TextView(this).apply {
             text = getString(R.string.info_variants_title)
             textSize = 16f
@@ -131,6 +151,7 @@ class CharacterInfoActivity : ComponentActivity() {
         fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         copyChar = actionButton(R.string.info_copy_char) { currentCharacter?.let(::copy) }
         copyCodePoint = actionButton(R.string.info_copy_code_point) { currentHex?.let(::copy) }
+        copyReport = actionButton(R.string.info_copy_report) { copyCharacterReport() }
         favorite = actionButton(R.string.info_favorite) { toggleFavorite() }
         handoff = actionButton(R.string.info_handoff) {
             val codePoint = currentCodePoint ?: return@actionButton
@@ -139,21 +160,50 @@ class CharacterInfoActivity : ComponentActivity() {
         }
 
         root.addView(input)
+        root.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(
+                    backButton.apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f,
+                        )
+                    },
+                )
+                addView(
+                    forwardButton.apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f,
+                        ).apply {
+                            setMargins(dp(8), 0, 0, 0)
+                        }
+                    },
+                )
+            },
+        )
         root.addView(message)
         root.addView(header)
         root.addView(unicodeLines)
+        root.addView(detailsTitle)
+        root.addView(details)
         root.addView(variantsTitle)
         root.addView(variants)
         root.addView(fieldsTitle)
         root.addView(fields)
         root.addView(copyChar)
         root.addView(copyCodePoint)
+        root.addView(copyReport)
         root.addView(favorite)
         root.addView(handoff)
 
         val initial = intent.getIntExtra(EXTRA_CODE_POINT, -1)
         if (initial in 0..0x10FFFF && initial !in 0xD800..0xDFFF) {
-            input.setText(hex(initial))
+            showInput(hex(initial))
+            viewModel.navigate(hex(initial))
         }
 
         viewModel.state.observe(this) { render(it) }
@@ -164,10 +214,19 @@ class CharacterInfoActivity : ComponentActivity() {
             CharacterInfoState.Loading -> {
                 message.text = getString(R.string.unihan_loading)
                 setActionsEnabled(false)
+                backButton.isEnabled = false
+                forwardButton.isEnabled = false
+                detailsTitle.visibility = View.GONE
+                details.visibility = View.GONE
+                variantsTitle.visibility = View.GONE
+                variants.visibility = View.GONE
             }
 
             is CharacterInfoState.Ready -> {
+                currentState = state
                 setActionsEnabled(state.codePoint != null)
+                backButton.isEnabled = state.canGoBack
+                forwardButton.isEnabled = state.canGoForward
                 currentCodePoint = state.codePoint
                 currentCharacter = state.character
                 currentHex = state.codePoint?.let(::hex)
@@ -183,6 +242,25 @@ class CharacterInfoActivity : ComponentActivity() {
                     state.name.orEmpty(),
                     state.age.orEmpty(),
                 )
+                val extraDetails = state.codePoint?.let(UnicodeDetails::of).orEmpty()
+                detailsTitle.visibility =
+                    if (extraDetails.isEmpty()) View.GONE else View.VISIBLE
+                details.visibility = detailsTitle.visibility
+                details.removeAllViews()
+                extraDetails.forEach { detail ->
+                    details.addView(
+                        TextView(this).apply {
+                            text = getString(R.string.info_detail, detail.label, detail.value)
+                            textSize = 13f
+                            setTextColor(context.getColor(R.color.search_result_text))
+                            setPadding(dp(4), dp(1), dp(4), dp(1))
+                        },
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ),
+                    )
+                }
                 variantsTitle.visibility =
                     if (state.variants.isEmpty()) View.GONE else View.VISIBLE
                 variants.visibility = variantsTitle.visibility
@@ -281,13 +359,17 @@ class CharacterInfoActivity : ComponentActivity() {
             setSpan(CodePointSpan(link.codePoint), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
-    private fun openCodePoint(codePoint: Int) {
-        if (codePoint !in 0..0x10FFFF || codePoint in 0xD800..0xDFFF) return
-        val value = hex(codePoint)
+    private fun showInput(value: String) {
         input.setText(value)
         input.setSelection(value.length)
         lookupJob?.cancel()
-        viewModel.lookup(value)
+    }
+
+    private fun openCodePoint(codePoint: Int) {
+        if (codePoint !in 0..0x10FFFF || codePoint in 0xD800..0xDFFF) return
+        val value = hex(codePoint)
+        showInput(value)
+        viewModel.navigate(value)
         scroll.smoothScrollTo(0, 0)
     }
 
@@ -345,6 +427,7 @@ class CharacterInfoActivity : ComponentActivity() {
     private fun setActionsEnabled(enabled: Boolean) {
         copyChar.isEnabled = enabled
         copyCodePoint.isEnabled = enabled
+        copyReport.isEnabled = enabled
         favorite.isEnabled = enabled
         handoff.isEnabled = enabled
     }
@@ -368,6 +451,45 @@ class CharacterInfoActivity : ComponentActivity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Unicode character", value))
         toast(getString(R.string.info_copied, value))
+    }
+
+    private fun copyCharacterReport() {
+        val state = currentState ?: return
+        val codePoint = state.codePoint ?: return
+        val report = buildString {
+            append(
+                getString(
+                    R.string.info_report_header,
+                    state.character.orEmpty(),
+                    hex(codePoint),
+                    state.name.orEmpty(),
+                ),
+            )
+            listOfNotNull(state.block, state.age).forEach { append('\n').append(it) }
+            append("\n\n").append(getString(R.string.info_details_title))
+            UnicodeDetails.of(codePoint).forEach { detail ->
+                append('\n').append(detail.label).append(": ").append(detail.value)
+            }
+            if (state.variants.isNotEmpty()) {
+                append("\n\n").append(getString(R.string.info_variants_title))
+                state.variants.forEach { link ->
+                    append('\n').append(link.label).append(" -> U+").append(hex(link.codePoint))
+                }
+            }
+            append("\n\n").append(getString(R.string.info_fields_title, state.fields.size))
+            state.fields.forEach { field ->
+                append('\n').append(field.field).append(": ").append(field.value)
+                val sources = IrgSources.describe(field.field, field.value)
+                if (sources.isNotEmpty()) {
+                    append("\n  ").append(
+                        getString(R.string.info_field_sources, sources.joinToString("；")),
+                    )
+                }
+            }
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Unicode character report", report))
+        toast(R.string.info_report_copied)
     }
 
     private fun toast(resId: Int) = toast(getString(resId))

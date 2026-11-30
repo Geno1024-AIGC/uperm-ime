@@ -32,6 +32,8 @@ sealed interface CharacterInfoState {
         val fields: List<UnihanFieldValue> = emptyList(),
         val variants: List<VariantLink> = emptyList(),
         val unihanInstalled: Boolean = false,
+        val canGoBack: Boolean = false,
+        val canGoForward: Boolean = false,
     ) : CharacterInfoState
 }
 
@@ -41,6 +43,8 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
 
     private var unihanInstalled = false
     private var pendingInput: String? = null
+    private val history = ArrayList<String>()
+    private var historyCursor = -1
 
     init {
         viewModelScope.launch {
@@ -59,7 +63,31 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun lookup(input: String) {
+    /** Records an explicit navigation (initial hand-off or a variant link). */
+    fun navigate(input: String) = lookup(input, remember = true)
+
+    fun back(): String? = moveHistory(-1)
+
+    fun forward(): String? = moveHistory(1)
+
+    private fun moveHistory(delta: Int): String? {
+        val target = historyCursor + delta
+        if (target !in history.indices) return null
+        historyCursor = target
+        val input = history[historyCursor]
+        lookup(input)
+        return input
+    }
+
+    fun lookup(input: String, remember: Boolean = false) {
+        val value = input.trim()
+        if (remember && value.isNotEmpty() && history.getOrNull(historyCursor) != value) {
+            if (historyCursor < history.lastIndex) {
+                history.subList(historyCursor + 1, history.size).clear()
+            }
+            history.add(value)
+            historyCursor = history.lastIndex
+        }
         val current = _state.value as? CharacterInfoState.Ready ?: run {
             pendingInput = input
             return
@@ -74,6 +102,8 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
                 age = null,
                 fields = emptyList(),
                 variants = emptyList(),
+                canGoBack = canGoBack(),
+                canGoForward = canGoForward(),
             )
 
             is UnicodeParseResult.Success -> {
@@ -93,10 +123,16 @@ class CharacterInfoViewModel(app: Application) : AndroidViewModel(app) {
                     fields = fields,
                     variants = UnihanVariants.from(fields),
                     unihanInstalled = unihanInstalled,
+                    canGoBack = canGoBack(),
+                    canGoForward = canGoForward(),
                 )
             }
         }
     }
+
+    private fun canGoBack(): Boolean = historyCursor > 0
+
+    private fun canGoForward(): Boolean = historyCursor in 0 until history.lastIndex
 
     private fun ageOf(codePoint: Int): String? =
         runCatching { UCharacter.getAge(codePoint)?.toString() }
