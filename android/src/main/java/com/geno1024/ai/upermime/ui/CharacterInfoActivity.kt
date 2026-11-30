@@ -36,6 +36,9 @@ import com.geno1024.ai.upermime.core.CodePointLinks
 import com.geno1024.ai.upermime.core.CodePointRef
 import com.geno1024.ai.upermime.core.IrgSources
 import com.geno1024.ai.upermime.core.UnicodeDetails
+import com.geno1024.ai.upermime.core.UnicodeEncoding
+import com.geno1024.ai.upermime.core.UnicodeEncodingFormat
+import com.geno1024.ai.upermime.core.UnicodeEncodings
 import com.geno1024.ai.upermime.core.UnicodeParseError
 import com.geno1024.ai.upermime.core.UnihanFieldValue
 import com.geno1024.ai.upermime.core.UnihanFields
@@ -71,6 +74,7 @@ class CharacterInfoActivity : ComponentActivity() {
     private lateinit var copyChar: Button
     private lateinit var copyCodePoint: Button
     private lateinit var copyReport: Button
+    private lateinit var copyEncodings: Button
     private lateinit var favorite: Button
     private lateinit var handoff: Button
 
@@ -164,6 +168,7 @@ class CharacterInfoActivity : ComponentActivity() {
         copyChar = actionButton(R.string.info_copy_char) { currentCharacter?.let(::copy) }
         copyCodePoint = actionButton(R.string.info_copy_code_point) { currentHex?.let(::copy) }
         copyReport = actionButton(R.string.info_copy_report) { copyCharacterReport() }
+        copyEncodings = actionButton(R.string.info_copy_encodings) { showEncodings() }
         favorite = actionButton(R.string.info_favorite) { toggleFavorite() }
         handoff = actionButton(R.string.info_handoff) {
             val codePoint = currentCodePoint ?: return@actionButton
@@ -210,6 +215,7 @@ class CharacterInfoActivity : ComponentActivity() {
         root.addView(copyChar)
         root.addView(copyCodePoint)
         root.addView(copyReport)
+        root.addView(copyEncodings)
         root.addView(favorite)
         root.addView(handoff)
 
@@ -469,6 +475,7 @@ class CharacterInfoActivity : ComponentActivity() {
         copyChar.isEnabled = enabled
         copyCodePoint.isEnabled = enabled
         copyReport.isEnabled = enabled
+        copyEncodings.isEnabled = enabled
         favorite.isEnabled = enabled
         handoff.isEnabled = enabled
     }
@@ -531,6 +538,39 @@ class CharacterInfoActivity : ComponentActivity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Unicode character report", report))
         toast(R.string.info_report_copied)
+    }
+
+    private fun showEncodings() {
+        val codePoint = currentCodePoint ?: return
+        val encodings = UnicodeEncodings.of(codePoint)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.info_encodings_title)
+            .setItems(encodings.map(::encodingLine).toTypedArray()) { _, which ->
+                copy(encodings[which].value)
+            }
+            .setNeutralButton(R.string.info_copy_all_encodings) { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText(
+                        "Unicode encodings",
+                        encodings.joinToString("\n", transform = ::encodingLine),
+                    ),
+                )
+                toast(R.string.info_encodings_copied)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun encodingLine(encoding: UnicodeEncoding): String {
+        val label = when (encoding.format) {
+            UnicodeEncodingFormat.UTF8 -> R.string.info_encoding_utf8
+            UnicodeEncodingFormat.UTF16 -> R.string.info_encoding_utf16
+            UnicodeEncodingFormat.HTML_ENTITY -> R.string.info_encoding_html
+            UnicodeEncodingFormat.CSS_ESCAPE -> R.string.info_encoding_css
+            UnicodeEncodingFormat.URL_PERCENT -> R.string.info_encoding_url
+        }
+        return getString(R.string.info_encoding_item, getString(label), encoding.value)
     }
 
     private fun toast(resId: Int) = toast(getString(resId))

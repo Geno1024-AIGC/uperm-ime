@@ -168,6 +168,16 @@
     <string name="info_copy_char">Copy character</string>
     <string name="info_copy_code_point">Copy code point</string>
     <string name="info_copy_report">Copy character report</string>
+    <string name="info_copy_encodings">Copy encodings</string>
+    <string name="info_encodings_title">Encoding formats</string>
+    <string name="info_copy_all_encodings">Copy all</string>
+    <string name="info_encodings_copied">All encodings copied</string>
+    <string name="info_encoding_utf8">UTF-8</string>
+    <string name="info_encoding_utf16">UTF-16</string>
+    <string name="info_encoding_html">HTML entity</string>
+    <string name="info_encoding_css">CSS escape</string>
+    <string name="info_encoding_url">URL percent encoding</string>
+    <string name="info_encoding_item">%1$s: %2$s</string>
     <string name="info_report_header">Unicode character report\n%1$s  U+%2$s\n%3$s</string>
     <string name="info_report_copied">Character report copied</string>
     <string name="info_favorite">Favorite</string>

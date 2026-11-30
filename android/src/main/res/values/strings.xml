@@ -168,6 +168,16 @@
     <string name="info_copy_char">复制字符</string>
     <string name="info_copy_code_point">复制码点</string>
     <string name="info_copy_report">复制字符报告</string>
+    <string name="info_copy_encodings">复制编码</string>
+    <string name="info_encodings_title">编码格式</string>
+    <string name="info_copy_all_encodings">复制全部</string>
+    <string name="info_encodings_copied">已复制全部编码</string>
+    <string name="info_encoding_utf8">UTF-8</string>
+    <string name="info_encoding_utf16">UTF-16</string>
+    <string name="info_encoding_html">HTML 实体</string>
+    <string name="info_encoding_css">CSS 转义</string>
+    <string name="info_encoding_url">URL 百分号编码</string>
+    <string name="info_encoding_item">%1$s：%2$s</string>
     <string name="info_report_header">Unicode 字符报告\n%1$s  U+%2$s\n%3$s</string>
     <string name="info_report_copied">字符报告已复制</string>
     <string name="info_favorite">收藏</string>
