@@ -55,4 +55,12 @@ class FlingCalculatorTest {
         val fling = FlingCalculator.fling(-100f, 60L, itemWidth)!!
         assertTrue(abs(fling.offsetAt(fling.durationMs)) <= 2f)
     }
+
+    @Test
+    fun frictionSettingChangesRollLength() {
+        val light = FlingCalculator.fling(-200f, 200L, itemWidth, friction = 3f)!!
+        val heavy = FlingCalculator.fling(-200f, 200L, itemWidth, friction = 10f)!!
+        assertTrue(light.durationMs > heavy.durationMs)
+        assertTrue(abs(light.offsetAt(light.durationMs)) > abs(heavy.offsetAt(heavy.durationMs)))
+    }
 }

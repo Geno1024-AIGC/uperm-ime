@@ -18,6 +18,7 @@ import com.geno1024.ai.upermime.ui.FavoritesBackupActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView
 import com.geno1024.ai.upermime.ui.UnihanSearchActivity
 import com.geno1024.ai.upermime.ui.UnicodeKeyboardView.KeyAction
+import com.geno1024.ai.upermime.ui.WheelSettingsActivity
 import com.geno1024.ai.upermime.unihan.UnihanRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +124,7 @@ class UnicodeImeService : InputMethodService(), UnicodeKeyboardView.Listener {
             KeyAction.SearchUnihan -> openUnihanSearch()
             KeyAction.ShowCharacterInfo -> openCharacterInfo()
             KeyAction.BackupFavorites -> openActivity(FavoritesBackupActivity::class.java)
+            KeyAction.WheelSettings -> openActivity(WheelSettingsActivity::class.java)
             is KeyAction.SelectCodePoint -> {
                 engine.setCodePoint(action.codePoint)
                 remember(action.codePoint)

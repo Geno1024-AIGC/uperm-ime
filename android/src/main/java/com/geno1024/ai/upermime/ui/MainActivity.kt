@@ -78,6 +78,12 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, FavoritesBackupActivity::class.java)) }
             },
         )
+        root.addView(
+            Button(this).apply {
+                text = getString(R.string.wheel_settings_open)
+                setOnClickListener { startActivity(Intent(this@MainActivity, WheelSettingsActivity::class.java)) }
+            },
+        )
         setContentView(root)
         root.applySystemBarInsets()
     }

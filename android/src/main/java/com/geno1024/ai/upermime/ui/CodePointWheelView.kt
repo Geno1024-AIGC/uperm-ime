@@ -15,6 +15,8 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import com.geno1024.ai.upermime.R
+import com.geno1024.ai.upermime.core.WheelFeel
+import com.geno1024.ai.upermime.settings.WheelSettings
 import kotlin.math.abs
 
 /**
@@ -44,6 +46,8 @@ class CodePointWheelView(context: Context) : View(context) {
     private val itemWidth: Float
     private val baseTextSize: Float
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val settings = WheelSettings(context)
+    private var activeFeel: WheelFeel = settings.load()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.MONOSPACE
@@ -137,6 +141,8 @@ class CodePointWheelView(context: Context) : View(context) {
                 // A new touch interrupts any inertia or snap still in flight.
                 stopMotion()
                 settleGesture()
+                // Reload here so settings changed in another activity apply at once.
+                activeFeel = settings.load()
                 downX = event.x
                 lastX = event.x
                 anchor = codePoint ?: 0
@@ -153,7 +159,7 @@ class CodePointWheelView(context: Context) : View(context) {
                 pruneSamples(event.eventTime)
                 if (abs(event.x - downX) > touchSlop) dragging = true
                 if (dragging) {
-                    offset += event.x - lastX
+                    offset += (event.x - lastX) * activeFeel.scale()
                     lastX = event.x
                     rebase()
                     invalidate()
@@ -197,9 +203,10 @@ class CodePointWheelView(context: Context) : View(context) {
             newest.time - it.time >= FlingCalculator.MIN_SAMPLE_SPAN_MS
         } ?: samples.first()
         val fling = FlingCalculator.fling(
-            dx = newest.x - reference.x,
+            dx = (newest.x - reference.x) * activeFeel.scale(),
             dtMs = newest.time - reference.time,
             itemWidth = itemWidth,
+            friction = activeFeel.friction,
         )
         if (fling == null) {
             startSnap()
@@ -261,7 +268,7 @@ class CodePointWheelView(context: Context) : View(context) {
         }
 
         val animator = ValueAnimator.ofFloat(residual, 0f).apply {
-            duration = SNAP_DURATION_MS
+            duration = activeFeel.snapDurationMs
             interpolator = DecelerateInterpolator(2f)
             addUpdateListener {
                 offset = it.animatedValue as Float
@@ -333,8 +340,13 @@ class CodePointWheelView(context: Context) : View(context) {
 
     private fun stepFeedback() {
         onSelect?.invoke(anchor)
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        if (activeFeel.haptics) {
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
     }
+
+    private fun WheelFeel.scale(): Float =
+        sensitivity * if (reverse) -1f else 1f
 
     private fun previousCharacter(value: Int): Int {
         var candidate = (value - 1).coerceAtLeast(0)
@@ -354,6 +366,5 @@ class CodePointWheelView(context: Context) : View(context) {
     private companion object {
         const val MAX_CODE_POINT = 0x10FFFF
         const val SAMPLE_WINDOW_MS = 160L
-        const val SNAP_DURATION_MS = 90L
     }
 }

@@ -87,6 +87,7 @@
     <string name="quick_search">查找</string>
     <string name="quick_info">属性</string>
     <string name="quick_backup">备份</string>
+    <string name="quick_wheel">手感</string>
 
     <string name="search_open">Unihan 查找</string>
     <string name="search_title">Unihan 查找</string>
@@ -143,4 +144,13 @@
     <string name="backup_error_write">写入文件失败</string>
     <string name="backup_error_read">读取或识别备份失败</string>
 
+    <string name="wheel_settings_open">滚轮手感设置</string>
+    <string name="wheel_settings_title">滚轮手感设置</string>
+    <string name="wheel_settings_hint">设置即时生效；滚轮会在下一次触摸时读取新值。</string>
+    <string name="wheel_sensitivity_value">灵敏度：%1$.2f×</string>
+    <string name="wheel_friction_value">惯性摩擦：%1$.1f（越小滚得越远）</string>
+    <string name="wheel_snap_value">吸附动画：%1$d ms</string>
+    <string name="wheel_settings_reverse">反向滚动</string>
+    <string name="wheel_settings_haptics">跨字符时振动</string>
+    <string name="wheel_settings_reset">恢复默认手感</string>
 </resources>

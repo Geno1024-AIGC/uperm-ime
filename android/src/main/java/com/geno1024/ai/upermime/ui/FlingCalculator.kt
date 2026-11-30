@@ -17,11 +17,13 @@ internal const val FLING_FRICTION = 5.5f
 internal data class Fling(
     val velocity: Float,
     val durationMs: Long,
+    /** Effective friction, so each user setting produces a self-consistent roll. */
+    val friction: Float = FLING_FRICTION,
 ) {
     /** Signed steps travelled after [elapsedMs], monotonically decelerating. */
     fun offsetAt(elapsedMs: Long): Float {
         val t = elapsedMs.coerceIn(0L, durationMs).toFloat() / 1000f
-        return velocity / FLING_FRICTION * (1f - exp(-FLING_FRICTION * t))
+        return velocity / friction * (1f - exp(-friction * t))
     }
 }
 
@@ -45,8 +47,14 @@ internal object FlingCalculator {
      * [dx] is the horizontal travel over [dtMs], in the same pixel units as
      * [itemWidth]. Returns null when the release is too slow to fling.
      */
-    fun fling(dx: Float, dtMs: Long, itemWidth: Float): Fling? {
+    fun fling(
+        dx: Float,
+        dtMs: Long,
+        itemWidth: Float,
+        friction: Float = FLING_FRICTION,
+    ): Fling? {
         if (dtMs < MIN_SAMPLE_SPAN_MS || itemWidth <= 0f || dx == 0f) return null
+        val effectiveFriction = friction.coerceAtLeast(0.1f)
         val recentSteps = abs(dx) / itemWidth
         val rate = recentSteps / (dtMs / 1000f)
         if (rate < MIN_STEP_RATE) return null
@@ -54,11 +62,15 @@ internal object FlingCalculator {
         val speed = minOf(
             rate,
             MAX_STEP_RATE,
-            recentSteps * MAX_RECENT_MULTIPLIER * FLING_FRICTION,
+            recentSteps * MAX_RECENT_MULTIPLIER * effectiveFriction,
         )
-        val durationMs = (ln(speed / MIN_END_RATE) / FLING_FRICTION * 1000f)
+        val durationMs = (ln(speed / MIN_END_RATE) / effectiveFriction * 1000f)
             .toLong()
             .coerceAtMost(MAX_DURATION_MS)
-        return Fling(velocity = speed * sign(dx), durationMs = durationMs)
+        return Fling(
+            velocity = speed * sign(dx),
+            durationMs = durationMs,
+            friction = effectiveFriction,
+        )
     }
 }
